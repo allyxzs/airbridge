@@ -1,15 +1,23 @@
 #!/usr/bin/env python3
-"""Create AirBridge-v2.0.0.zip using only Python's standard library."""
+"""Create AirBridge-v3.0.0.zip (project files at archive root, hidden files
+included) using only the Python standard library."""
 from pathlib import Path
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT.parent / "AirBridge-v2.0.0.zip"
-EXCLUDED = {".git", "node_modules", "dist", "data", "AirBridge-v2.0.0.zip"}
+OUT = ROOT.parent / "AirBridge-v3.0.0.zip"
+EXCLUDED_DIRS = {".git", "node_modules", "dist", "data", "test-results", "playwright-report", "__pycache__"}
+EXCLUDED_FILES = {".env", ".DS_Store", "coverage.txt"}
+
+def keep(path: Path) -> bool:
+    if path.is_dir():
+        return False
+    if path.name in EXCLUDED_FILES:
+        return False
+    return not any(part in EXCLUDED_DIRS for part in path.parts)
 
 with zipfile.ZipFile(OUT, "w", zipfile.ZIP_DEFLATED) as archive:
-    for path in ROOT.rglob("*"):
-        if not path.is_file() or any(part in EXCLUDED for part in path.parts):
-            continue
-        archive.write(path, Path(ROOT.name) / path.relative_to(ROOT))
+    for path in sorted(ROOT.rglob("*")):
+        if keep(path):
+            archive.write(path, path.relative_to(ROOT))
 print(f"created {OUT}")

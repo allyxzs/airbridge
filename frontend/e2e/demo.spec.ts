@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 
-// Authored but not executed in this environment (no command execution available).
-// Run with: npm ci && npx playwright install && npm run test:e2e
+// Authored but not executed in this environment (no command execution).
+// Run with: npm ci && npx playwright install --with-deps chromium && npm run test:e2e
 
 test('demo mode shows banner and labeled demo data without login', async ({ page }) => {
   await page.goto('/?demo=1')
@@ -15,9 +15,17 @@ test('real mode redirects unauthenticated visitors to login', async ({ page }) =
   await expect(page.getByRole('heading', { name: 'Sign in to this node' })).toBeVisible()
 })
 
+test('demo navigation reaches announcements and queues screens', async ({ page }) => {
+  await page.goto('/?demo=1')
+  await page.getByRole('link', { name: 'Announcements' }).click()
+  await expect(page.getByRole('heading', { name: 'Central de avisos' })).toBeVisible()
+  await page.getByRole('link', { name: 'Queues' }).click()
+  await expect(page.getByText('Queues require a running node')).toBeVisible()
+})
+
 test('library search filters the demo collection', async ({ page }) => {
-  await page.goto('/#/library?demo=1')
-  await page.goto('/library?demo=1')
-  await page.getByPlaceholder('Search title, description, tags…').fill('water')
+  await page.goto('/?demo=1#/library')
+  await page.getByLabel('Search library').fill('water')
   await expect(page.getByText('Water care for small communities')).toBeVisible()
+  await expect(page.getByText('Reading practice — level 1')).toBeHidden()
 })

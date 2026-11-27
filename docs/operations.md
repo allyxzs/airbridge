@@ -1,17 +1,21 @@
-# Operations notes
+# Operations
 
 ## Backup and restore
 
-Stop the node (or ensure no writes), then copy the data directory. `scripts/backup.sh <data-dir> <output-dir>` creates a timestamped tar.gz of the SQLite database and blob store. Restore by extracting into an empty data directory before starting the node. Verify restores by running the node against the restored directory and checking `/healthz` plus `/readyz`.
+Stop the node or pause writes, then run `scripts/backup.sh <data-dir> <out-dir>` to tar the SQLite database and blob store. Restore into an empty data directory before starting the node; verify with `/healthz` and `/readyz` plus a dashboard check. Schedule backups before every upgrade.
 
 ## Graceful shutdown
 
-The HTTP server uses read/write/idle timeouts. Stop the container with `docker compose stop` (SIGTERM); in-flight requests finish within the timeout window. SQLite runs in WAL mode, so a killed process recovers on next open.
+The HTTP server uses staged timeouts (read 60s, write 120s, idle 120s) and `SIGTERM` triggers `server.Shutdown` with a 15s grace period; the sync engine and heartbeat stop via context cancellation. SQLite WAL mode recovers cleanly from harder kills.
 
-## Offline behavior in the browser
+## Migrations
 
-Service workers require HTTPS or localhost. When the local node is unreachable, the PWA serves the cached shell and queues operations in IndexedDB; queued operations flush when the node responds again. Absence of external internet and unavailability of the local node are distinct states and are never conflated in the interface.
+Migrations run at startup in order, one transaction each, recorded in `schema_migrations`. A failed migration aborts startup with the failing version in the log. See `docs/migration-v2-to-v3.md` for the v2→v3 path.
 
-## mDNS in containers
+## Browser offline behavior
 
-Multicast discovery frequently fails across Docker bridges. Register peers manually using service names or host IPs; the three-node example compose file documents this.
+Service workers require HTTPS or localhost. When the local node is unreachable the PWA serves the cached shell and queues operations in IndexedDB (namespaced per user, purged on logout); queued work flushes on reconnect. External-internet loss and local-node loss are distinct states shown separately in the UI.
+
+## Peer registration
+
+Each side registers the other: node ID (32 hex from `GET /healthz`), public key (64 hex from the same endpoint) and reachable address. Signatures are verified on every hello; mismatched keys are rejected.

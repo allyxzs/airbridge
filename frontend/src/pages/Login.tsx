@@ -10,7 +10,8 @@ export default function Login() {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    setBusy(true); setError(null)
+    setBusy(true)
+    setError(null)
     try {
       await signIn(username, password)
     } catch {
@@ -28,7 +29,7 @@ export default function Login() {
         <p className="hero-copy">Accounts are stored locally on the AirBridge node.</p>
         <label>Username<input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required /></label>
         <label>Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required /></label>
-        {error && <p className="status-line error">{error}</p>}
+        {error && <p className="status-line error" role="alert">{error}</p>}
         <button className="primary-button" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
       </form>
     </main>

@@ -1,46 +1,63 @@
 import { useApi } from '../services/api'
-import type { Health } from '../types'
 import NodeMap from '../components/NodeMap'
+import { useSession } from '../stores/session'
 import { isDemoMode } from '../demo/flags'
-import { demoHealth } from '../demo/data'
+import { demoHealth, demoSync } from '../demo/data'
+
+interface Health { status: string; version: string; node_id: string }
 
 export default function Dashboard() {
   const demo = isDemoMode()
+  const { node } = useSession()
   const health = useApi<Health>('/healthz')
-  const data = demo ? { data: demoHealth, error: null, loading: false, reload: () => {} } : health
+  const sync = useApi<{ operations: SyncOperation[] }>('/api/v1/sync')
+  const library = useApi<{ items: unknown[] }>('/api/v1/library')
+
+  const h = demo ? { data: demoHealth, error: null, loading: false } : health
+  const activeOps = demo ? demoSync.filter((o) => o.status !== 'COMPLETED' && o.status !== 'CANCELLED') : (sync.data?.operations ?? []).filter((o) => !['COMPLETED', 'CANCELLED', 'FAILED'].includes(o.status))
+
   return (
     <>
       <section className="hero">
         <div>
           <p className="eyebrow"><span className="live-line" />Live network view</p>
           <h1>Your community,<br /><em>in reach.</em></h1>
-          <p className="hero-copy">A clear view of the knowledge, services, and connection moving through your AirBridge network.</p>
+          <p className="hero-copy">Real state of this node — health, peers and pending work, straight from the local API.</p>
         </div>
-        <div className="hero-aside"><span className="weather-icon">◒</span><span>{data.data ? `Node ${data.data.node_id.slice(0, 8)}` : 'Node'}</span><small>{data.data ? `v${data.data.version} · ${data.data.status}` : 'connecting…'}</small></div>
+        <div className="hero-aside">
+          <span className="weather-icon">◒</span>
+          <span>{node ? node.name : 'AirBridge node'}</span>
+          <small>{h.data ? `v${h.data.version} · ${h.data.status}` : 'connecting…'}</small>
+        </div>
       </section>
       <section className="metric-grid">
         <article className="metric-card featured">
-          <div className="metric-label">AirBridge status <span className="tiny-dot green" /></div>
-          <strong className="metric-value">{data.loading ? '…' : data.data ? data.data.status : '—'}</strong>
-          <div className="metric-meta">{data.error ? data.error : 'from the local node health endpoint'}</div>
+          <div className="metric-label">Node status <span className="tiny-dot green" /></div>
+          <strong className="metric-value">{h.loading ? '…' : (h.data?.status ?? '—')}</strong>
+          <div className="metric-meta">{h.error ?? 'from /healthz'}</div>
         </article>
         <article className="metric-card">
           <div className="metric-label">Node identity</div>
-          <strong className="metric-value" style={{ fontSize: 24 }}>{data.data ? data.data.node_id.slice(0, 18) : '…'}</strong>
-          <div className="metric-meta">persistent node identity</div>
+          <strong className="metric-value metric-small">{h.data ? h.data.node_id.slice(0, 18) : '…'}</strong>
+          <div className="metric-meta">persistent Ed25519 identity</div>
         </article>
         <article className="metric-card">
-          <div className="metric-label">Software version</div>
-          <strong className="metric-value">{data.data ? data.data.version : '…'}</strong>
-          <div className="metric-meta">installed on this node</div>
+          <div className="metric-label">Active sync operations</div>
+          <strong className="metric-value">{sync.loading ? '…' : activeOps.length}</strong>
+          <div className="metric-meta">{sync.error ?? 'durable queue'}</div>
         </article>
         <article className="metric-card">
-          <div className="metric-label">Offline queue</div>
-          <strong className="metric-value" style={{ fontSize: 24 }}>IndexedDB</strong>
-          <div className="metric-meta">operations flush on reconnect</div>
+          <div className="metric-label">Library materials</div>
+          <strong className="metric-value">{library.loading ? '…' : (library.data?.items.length ?? '—')}</strong>
+          <div className="metric-meta">{library.error ?? 'available on this node'}</div>
         </article>
       </section>
       <NodeMap />
     </>
   )
+}
+
+interface SyncOperation {
+  id: string
+  status: string
 }

@@ -1,12 +1,26 @@
+# Environment and secrets
 .env
 .env.*
 !.env.example
-/data/
-/backend/data/
-/frontend/node_modules/
-/frontend/dist/
+
+# Runtime data
+data/
 *.db
 *.db-shm
 *.db-wal
-*.log
+node.key
+
+# Node / frontend build artifacts
+node_modules/
+dist/
+coverage.txt
+package-lock.json.bak
+
+# Test outputs
+test-results/
+playwright-report/
+
+# OS noise
 .DS_Store
+Thumbs.db
+*.log

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 
 const BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? ''
 
@@ -10,7 +10,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request(path: string, init?: RequestInit): Promise<unknown> {
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, { credentials: 'include', ...init })
   if (res.status === 401 && !path.startsWith('/api/v1/auth')) throw new ApiError(401, 'Session expired')
   if (!res.ok) {
@@ -18,28 +18,24 @@ async function request(path: string, init?: RequestInit): Promise<unknown> {
     try {
       const body = (await res.json()) as { error?: string }
       if (body.error) message = body.error
-    } catch { /* keep default */ }
+    } catch {
+      // keep default message
+    }
     throw new ApiError(res.status, message)
   }
-  if (res.status === 204) return null
-  return res.json()
+  if (res.status === 204) return null as T
+  return (await res.json()) as T
 }
 
-export const api = {
-  get: (path: string) => request(path),
-  post: (path: string, body?: unknown) =>
-    request(path, { method: 'POST', headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined }),
-  login: (username: string, password: string) => api.post('/api/v1/auth/login', { username, password }),
-  logout: () => api.post('/api/v1/auth/logout'),
-  me: () => api.get('/api/v1/me'),
-  nodes: () => api.get('/api/v1/nodes'),
-  addNode: (input: { id?: string; name: string; address: string; token: string }) => api.post('/api/v1/nodes', input),
-  library: (q: string) => api.get(`/api/v1/library?q=${encodeURIComponent(q)}`),
-  sync: () => api.get('/api/v1/sync'),
-  enqueue: (kind: string, payload: unknown, priority = 0) => api.post('/api/v1/sync', { kind, payload, priority }),
+export interface Paged<T> {
+  data: T | null
+  error: string | null
+  loading: boolean
+  reload: () => void
 }
 
-export function useApi<T>(path: string, deps: unknown[] = []): { data: T | null; error: string | null; loading: boolean; reload: () => void } {
+/** Small data hook with loading, error and manual reload. */
+export function useApi<T>(path: string, deps: unknown[] = []): Paged<T> {
   const [data, setData] = useState<T | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -47,13 +43,71 @@ export function useApi<T>(path: string, deps: unknown[] = []): { data: T | null;
   useEffect(() => {
     let alive = true
     setLoading(true)
-    api
-      .get(path)
-      .then((d) => alive && (setData(d as T), setError(null)))
-      .catch((e) => alive && setError(e instanceof Error ? e.message : 'Unknown error'))
-      .finally(() => alive && setLoading(false))
-    return () => { alive = false }
+    request<T>(path)
+      .then((d) => {
+        if (!alive) return
+        setData(d)
+        setError(null)
+      })
+      .catch((e) => {
+        if (alive) setError(e instanceof Error ? e.message : 'Unknown error')
+      })
+      .finally(() => {
+        if (alive) setLoading(false)
+      })
+    return () => {
+      alive = false
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path, tick, ...deps])
-  return { data, error, loading, reload: () => setTick((t) => t + 1) }
+  const reload = useCallback(() => setTick((t) => t + 1), [])
+  return { data, error, loading, reload }
 }
+
+export const api = {
+  get: <T,>(path: string) => request<T>(path),
+  post: <T,>(path: string, body?: unknown) =>
+    request<T>(path, {
+      method: 'POST',
+      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }),
+  login: (username: string, password: string) => api.post<{ user: unknown }>('/api/v1/auth/login', { username, password }),
+  logout: () => api.post('/api/v1/auth/logout'),
+  me: () => api.get<{ user: User; node: NodeInfo }>('/api/v1/me'),
+  setupStatus: () => api.get<{ setup_required: boolean }>('/api/v1/auth/status'),
+  setup: (username: string, password: string) => api.post('/api/v1/auth/setup', { username, password }),
+  nodes: () => api.get<{ nodes: NodeRecord[] }>('/api/v1/nodes'),
+  addNode: (input: { id: string; name: string; address: string; pubkey: string }) => api.post('/api/v1/nodes', input),
+  uploadBlob: (file: File) => fetch(`${BASE}/api/v1/blobs`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': file.type || 'application/octet-stream' }, body: file }),
+  library: (q: string) => api.get<{ items: LibraryItem[] }>(`/api/v1/library?q=${encodeURIComponent(q)}`),
+  addLibrary: (input: { title: string; blob_sha256: string; description?: string; category?: string; tags?: string; visibility?: string }) => api.post<{ id: string }>('/api/v1/library', input),
+  favorite: (id: string) => api.post(`/api/v1/library/${id}/favorite`),
+  sync: () => api.get<{ operations: SyncOperation[] }>('/api/v1/sync'),
+  syncHistory: () => api.get<{ history: HistoryEntry[] }>('/api/v1/sync/history'),
+  enqueueFetch: (peer_id: string, sha256: string) => api.post<{ id: string }>('/api/v1/sync', { kind: 'fetch', payload: { peer_id, sha256 }, priority: 1 }),
+  cancelSync: (id: string) => api.post(`/api/v1/sync/${id}/cancel`),
+  messages: (channel: string) => api.get<{ messages: Message[] }>(`/api/v1/messages/${encodeURIComponent(channel)}`),
+  postMessage: (channel: string, body: string) => api.post('/api/v1/messages', { channel, body }),
+  announcements: () => api.get<{ announcements: Announcement[] }>('/api/v1/announcements'),
+  postAnnouncement: (input: { title: string; body: string; priority: number; category: string }) => api.post('/api/v1/announcements', input),
+  services: (category: string) => api.get<{ services: DirectoryEntry[] }>(`/api/v1/services${category ? `?category=${encodeURIComponent(category)}` : ''}`),
+  addService: (input: { name: string; address: string; category: string; details: string }) => api.post('/api/v1/services', input),
+  queues: () => api.get<{ queues: Queue[] }>('/api/v1/queues'),
+  createQueue: (name: string) => api.post<Queue>('/api/v1/queues', { name }),
+  tickets: (queueId: string) => api.get<{ tickets: Ticket[] }>(`/api/v1/queues/${queueId}/tickets`),
+  issueTicket: (queueId: string) => api.post<Ticket>(`/api/v1/queues/${queueId}/tickets`),
+  callTicket: (queueId: string) => api.post<Ticket>(`/api/v1/queues/${queueId}/call`),
+}
+
+export interface User { id: string; username: string; role: string }
+export interface NodeInfo { id: string; name: string; version: string }
+export interface NodeRecord { id: string; name: string; address: string; pubkey: string; approved: boolean; status: string; latency_ms: number; version: string; last_seen: string }
+export interface LibraryItem { id: string; title: string; description: string; category: string; tags: string; version: string; available_offline: boolean; sha256: string; visibility: string }
+export interface SyncOperation { id: string; kind: string; payload: string; priority: number; status: string; attempts: number; last_error: string; created_at: string; updated_at: string }
+export interface HistoryEntry { op_id: string; state: string; detail: string; created_at: string }
+export interface Message { id: string; channel: string; author: string; body: string; hidden: boolean; created_at: string }
+export interface Announcement { id: string; title: string; body: string; priority: number; category: string; created_by: string; created_at: string }
+export interface DirectoryEntry { id: string; name: string; address: string; category: string; node_id: string; status: string; details: string; updated_at: string }
+export interface Queue { id: string; name: string; created_at: string }
+export interface Ticket { id: string; queue_id: string; number: number; status: string; issued_to: string; created_at: string; called_at: string; done_at: string }

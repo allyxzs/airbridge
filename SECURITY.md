@@ -1,17 +1,31 @@
 # Security model
 
-AirBridge assumes a community-operated local network where every participating node must be explicitly approved. The system is not an anonymity network and must not be used to bypass provider controls, access credentials, or distribute material without authorization.
+AirBridge assumes a community-operated local network where every participating node and user must be explicitly approved. It is not an anonymity system and must never be used to bypass provider controls, harvest credentials or distribute unauthorized material.
 
-## Controls
+## Controls implemented in v3
 
-User passwords are hashed with bcrypt. Sessions are random, server-side records with an expiry. Roles are `admin`, `operator`, `moderator`, `user` and `visitor`. Private API routes require a valid session and role checks. Uploads are bounded by configuration, stored outside the web root and addressed by SHA-256 rather than user-controlled paths. SQL uses parameterized queries. Responses include restrictive content security, frame and MIME-sniffing headers. A lightweight per-IP rate limiter protects authentication and upload endpoints.
+Accounts: bcrypt password hashing, HttpOnly + SameSite=Lax session cookies (Secure when served over TLS), server-side session records with expiry and revocation on logout, five RBAC roles (admin, operator, moderator, user, visitor) enforced per route, and a transactional first-admin setup that cannot race.
 
-Node-to-node operations require an approved node record and a node token. Tokens are generated locally and are never committed. Deployments that need transport-level encryption should place the node API behind TLS or use the planned libp2p secure transport adapter; plain HTTP should be restricted to a trusted local network during development.
+Transport: strict CORS allow-list (no wildcard with credentials), CSP, nosniff, frame-deny and referrer headers on every response; WebSocket upgrades reject origins outside the allow-list.
+
+Peers: Ed25519 challenge-response handshakes; peers must be registered with ID and public key on both sides; signatures and key equality verified per exchange; inbound connection limits; peer secrets are never stored (public keys only, with a SHA-256 fingerprint integrity record).
+
+Inputs: parameterized SQL everywhere, JSON body limits, upload size caps enforced by `MaxBytesReader`, path validation against traversal, content addressing by SHA-256 (user input never touches filesystem paths), MIME tracking, resource-level authorization for private library items.
+
+Abuse resistance: per-IP token buckets on login (burst 5, ~1/5s sustained) and uploads; bounded WebSocket read limits; SQLite single-writer pool to avoid concurrent-write failures.
+
+Auditing: `audit_events` records logins, setups, moderation actions and node registrations without passwords or tokens.
 
 ## Threat model
 
-Relevant threats include an unapproved device joining the community, private-file enumeration, path traversal, oversized uploads, replay of stale sync operations, session theft, malicious community content and denial of service. The baseline mitigates the first five at the application layer, but physical access to a node, compromised administrators, malicious files and hostile L2 networks remain outside the baseline guarantee.
+Covered: unauthorized device joining (peer registration + signature checks), credential brute force (rate limits + bcrypt), session theft via script (HttpOnly cookies + CSP), SQL injection, path traversal, oversized uploads, replayed handshakes (nonces), XSS (no user HTML rendering; CSP), unauthorized private content reads (visibility + owner checks).
 
-## Privacy and retention
+Outside the baseline: physical access to a node, compromised administrator machines, malicious file *contents* (antivirus/scan is follow-up), hostile L2 networks (deploy TLS via a reverse proxy for exposure beyond a trusted LAN), and traffic analysis.
 
-Only operational metadata needed for delivery, auditing and sync is retained. Administrators should configure backups and retention according to local policy. Do not place personal data, private keys, real passwords or tokens in source control.
+## Secrets policy
+
+No credentials, tokens or keys are committed. `.env.example` contains only public, clearly fictional defaults. Node private keys live in `<data>/node.key` (0600) and never leave the node. If a peer key is compromised, re-register the peer with a new key; rotate user sessions by revoking them (logout all / database purge).
+
+## Reporting
+
+Report vulnerabilities privately via the repository's security advisory feature rather than public issues.

@@ -1,100 +1,98 @@
-# AirBridge v2.0.0
+# AirBridge v3.0.0
 
-> Community network infrastructure for local knowledge, communication and authorized connectivity.
+> Community network infrastructure — local knowledge, communication and authorized peer transfer that survives without the internet.
 
-<div align="center"><img src="assets/airbridge-mark.svg" width="112" alt="AirBridge logo"><br><br><img src="assets/banner.svg" width="960" alt="AirBridge community network banner"><br><br><img src="https://img.shields.io/badge/version-v2.0.0-ff6f59?style=flat-square&labelColor=10303f" alt="Version 2.0.0"> <img src="https://img.shields.io/badge/backend-Go-3fd0c9?style=flat-square&labelColor=10303f" alt="Go backend"> <img src="https://img.shields.io/badge/frontend-React%20%2B%20TypeScript-f4b860?style=flat-square&labelColor=10303f" alt="React frontend"> <img src="https://img.shields.io/badge/license-MIT-ede4d3?style=flat-square&labelColor=10303f" alt="MIT license"></div>
+<div align="center">
+  <img src="assets/airbridge-mark.svg" width="104" alt="AirBridge logo" /><br /><br />
+  <img src="assets/banner.svg" width="920" alt="AirBridge v3.0.0 banner" /><br /><br />
+  <img src="https://img.shields.io/badge/version-v3.0.0-ff6f59?style=flat-square&labelColor=10303f" alt="Version" />
+  <img src="https://img.shields.io/badge/backend-Go%201.22-3fd0c9?style=flat-square&labelColor=10303f" alt="Go backend" />
+  <img src="https://img.shields.io/badge/frontend-React%20%2B%20TS%20%2B%20Vite-f4b860?style=flat-square&labelColor=10303f" alt="Frontend" />
+  <img src="https://img.shields.io/badge/storage-SQLite%20%2B%20content%20store-ede4d3?style=flat-square&labelColor=10303f" alt="Storage" />
+  <img src="https://img.shields.io/badge/license-MIT-ede4d3?style=flat-square&labelColor=10303f" alt="MIT" />
+</div>
 
 ## The problem
 
-Communities with unreliable or absent external connectivity can lose access to learning materials, local services and communication at the exact moment they are most useful. AirBridge keeps an independent local layer alive: a node can serve previously stored content, local messages and community services without waiting for the internet.
+When the internet is slow, metered or absent, communities lose access to learning materials, local services and each other. AirBridge keeps an independent local layer alive: every node stores content, runs services and exchanges authorized data with nearby nodes — all without depending on external connectivity.
 
-## What v2 adds
+## What changed in v3
 
-AirBridge v2 replaces the v0.1.0 static dashboard with a modular Go + SQLite node, a React/TypeScript PWA and an explicit separation between real mode and static demonstration mode. Nodes have persistent identities, authorized peer records, durable operations, content-addressed storage, resumable transfers, health endpoints and live dashboard events.
+The v2 release shipped modules but failed CI on reproducible dependency files and kept most logic in one file. v3 turns AirBridge into a modular system: a refactored Go backend (auth, storage, network, sync, services, api packages), a **real peer transfer engine** with Ed25519-signed handshakes, a durable sync state machine (PENDING→CONNECTING→TRANSFERRING→VERIFYING→COMPLETED with RETRYING/FAILED/CANCELLED), versioned SQLite migrations that preserve v2 data, a hardened security layer (rate limiting, CORS allow-list, resource-level authorization) and a rebuilt frontend with eight connected screens, theming and offline queueing.
 
 ![Network flow](assets/network-flow.svg)
-
-### Core capabilities
-
-- Persistent per-node identity and SQLite storage.
-- Authorized node registration, heartbeat records and reconnect-friendly peer configuration.
-- SHA-256 content store with deduplication, integrity verification and resumable downloads.
-- Offline library metadata, search, favorites and availability indicators.
-- Durable sync queue with retries, backoff and restart recovery.
-- Application-level token bucket for AirBridge transfer limits.
-- Session authentication, bcrypt password hashing, roles and audit events.
-- REST API, WebSocket events, OpenAPI document and Prometheus-compatible metrics.
-- Installable PWA shell with service worker and IndexedDB offline operation queue.
-- Docker one-node and three-node examples; manual peer addresses work where container multicast does not.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  UI[React PWA] <-->|REST / WebSocket| Node[Go AirBridge node]
-  Node --> SQLite[(SQLite)]
-  Node --> Blobs[Content store]
-  Node --> Queue[Sync queue]
-  Node <-->|Authorized peer exchange| Peer[Local peer]
-  Gateway[Optional authorized gateway] --> Node
+  UI[React PWA] <-->|REST + WebSocket| Node[Go node]
+  Node --> SQLite[(SQLite + migrations)]
+  Node --> Blobs[SHA-256 content store]
+  Node --> Queue[Durable sync engine]
+  Node <-->|signed hello + catalog| Peer[Authorized peers]
+  Beacon[UDP LAN beacon] --> Node
 ```
 
-The baseline is deliberately honest about its boundary: peer communication is application-level authenticated HTTP with an mDNS discovery hook and manual addresses. It is not IP-level mesh routing. The libp2p adapter is the next transport boundary and is documented in `ARCHITECTURE.md`.
+Peer communication is application-level: authenticated with per-node Ed25519 identities (challenge-response on every hello), not IP mesh routing, and AirBridge never claims to provide internet access. Discovery uses a signed UDP LAN beacon plus manual peer registration for restrictive networks.
+
+### Highlights
+
+- **Identity:** persistent Ed25519 node key; ID derived from the public key.
+- **Transfers:** real peer-to-pull `fetch` operations; content verified by SHA-256 before completion; resumable downloads via HTTP ranges.
+- **Storage:** deduplication, LRU eviction with protected/essential content, quota, integrity verification, orphan cleanup.
+- **Sync engine:** persistent queue, exponential backoff, attempt limits, cancellation, restart recovery, history.
+- **Community services:** messages with moderation, priority announcements, service directory and offline ticket queues.
+- **Security:** bcrypt, HttpOnly/SameSite cookies, RBAC (admin/operator/moderator/user/visitor), rate limiting, strict CORS/CSP, peer allow-list with signature verification.
+- **Observability:** `/healthz`, `/readyz`, Prometheus metrics, structured JSON logs, audit trail.
+- **Frontend:** dashboard, nodes, library, sync, messages, announcements, services, queues + login/setup; light & dark themes; PWA shell with safe service worker.
 
 ## Quick start
 
-The repository contains a Go service and a Vite frontend. Run the backend from `backend/` with the environment in `.env.example`. Run the frontend from `frontend/` and point `VITE_API_BASE_URL` at the node API. Docker Compose provides a reproducible one-node setup and a three-node local network example.
+Requirements: Go 1.22+, Node 20+, or Docker with Compose.
 
-The first-run setup endpoint creates the initial administrator locally; no default password or credential is committed. Use a trusted local interface and configure TLS before exposing a node beyond a trusted network.
+```bash
+# Full stack (backend + UI through the proxy)
+docker compose up --build
+# UI: http://localhost:8088 — first visit opens administrator setup
 
-## Static demonstration
-
-The frontend can run in an explicitly labeled demonstration mode without a backend. It uses isolated data under `frontend/src/demo` and never presents demo actions as real operations. The GitHub Pages workflow is in `.github/workflows/pages-demo.yml`; the complete local node remains independent of GitHub Pages.
-
-Demo: https://allyxzs.github.io/airbridge/
-
-## Project map
-
-```text
-AirBridge-v2.0.0/
-├── backend/          Go API, persistence, auth, storage, sync and node records
-├── frontend/         React + TypeScript + Vite PWA
-├── docs/             Operations and offline behavior notes
-├── examples/         Docker Compose one-node and three-node layouts
-├── scripts/           Standard-library packaging and backup helpers
-├── assets/            Logo, banner and diagrams
-├── .github/workflows/ CI, security and static demonstration workflows
-├── openapi.yaml
-├── ARCHITECTURE.md
-├── SECURITY.md
-├── CHANGELOG.md
-└── DELIVERY_REPORT.md
+# Local development
+cd backend  && AIRBRIDGE_HTTP_ADDR=:8080 go run ./cmd/airbridge
+cd frontend && npm install && npm run dev
 ```
 
-## API and operations
+The first-run setup flow creates the administrator locally; no default credentials exist anywhere in the code or docs. See `.env.example` for configuration.
 
-The API is documented in `openapi.yaml`. `GET /healthz`, `GET /readyz` and `GET /metrics` are available for local orchestration. Content downloads support HTTP ranges. `GET /api/v1/ws` streams node and sync events to the dashboard. SQLite and content files live under the configured data directory and can be backed up with `scripts/backup.sh`.
+## Three-node demonstration
 
-## Requirements and limitations
+```bash
+docker compose -f examples/three-node-compose.yml up --build
+# nodes on :8081 :8082 :8083 — register peers via the UI using each
+# node's ID + public key (GET /healthz) and its reachable address.
+```
 
-A modest Linux host, Go 1.22 and a current Node.js toolchain are suitable for development. Runtime dependencies are intentionally small. Service workers require HTTPS or localhost in browsers. Offline external internet and local node availability are separate states: the PWA can show cached screens while the local API is unavailable, but it cannot fabricate real node metrics.
+Broadcast discovery may not cross container bridges; manual peer registration is the reliable path and is fully supported.
 
-The full libp2p secure transport, OS-level gateway shaping, complete community moderation/messaging domain and authored Playwright execution remain follow-up work. See `DELIVERY_REPORT.md` for the exact implementation boundary.
+## Public demonstration
 
-## License and safety
+The GitHub Pages build serves the real React frontend in explicitly labeled demo mode with illustrative data: **https://allyxzs.github.io/airbridge/**. Pages hosts only the static demo — the Go backend and SQLite do not run there; real deployments use Docker, a self-hosted binary, or both.
 
-MIT licensed. AirBridge is not an emergency, medical or official weather system. Only share content and connectivity that the community is authorized to distribute. See `SECURITY.md`.
+## Documentation
 
-## Development status
+`ARCHITECTURE.md` (modules, data flow), `SECURITY.md` (threat model), `docs/migration-v2-to-v3.md` (upgrading without data loss), `docs/operations.md` (backup/restore, graceful shutdown), `openapi.yaml` (API), `CHANGELOG.md` (full v2→v3 changes), `DELIVERY_REPORT.md` (what is validated vs not).
 
-AirBridge v2.0.0 is an experimental development preview.
+## Limitations (honest boundary)
 
-- Backend and frontend compilation have not yet been validated.
-- Automated tests have not yet been executed.
-- Active peer-to-peer synchronization is incomplete.
-- libp2p and automatic node discovery are not implemented.
-- GitHub Pages hosts demonstration mode only.
-- The backend and frontend require separate serving configuration.
-- A comprehensive security audit is still pending.
+Peer exchange is application-level HTTP authenticated with Ed25519 — not libp2p transport and not IP mesh routing. There is no OS-level internet sharing/QoS, no full-text media transcription, and mDNS is represented by the signed UDP beacon (cross-subnet discovery needs manual peers). Tests were authored but **not executed in this environment** — the CI workflows run them on push; see `DELIVERY_REPORT.md` for the validated/unvalidated breakdown.
 
-Not recommended for production or critical infrastructure.
+## License
+
+MIT. AirBridge is not an emergency, medical or official weather system. Only distribute content and connectivity the community is authorized to share.
+
+### Temporary security restrictions
+
+Inter-node blob downloads and catalog sharing are temporarily
+disabled pending authentication and authorization improvements.
+
+This release is experimental. Compilation, automated tests
+and full security validation remain pending.

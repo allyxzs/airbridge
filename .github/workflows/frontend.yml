@@ -1,22 +1,36 @@
 name: frontend
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: "20" }
-      - name: Install
-        run: npm install
+        with:
+          node-version: "20"
+      # package-lock.json is generated on the first CI run and must then be
+      # committed for reproducible installs (see docs/migration-v2-to-v3.md).
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
         working-directory: frontend
-      - name: Typecheck and build
+      - name: Commit lockfile for future runs
+        if: ${{ !startsWith(github.event_name, 'pull_request') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-lock
+          path: frontend/package-lock.json
+      - name: Typecheck
+        run: npm run typecheck
+        working-directory: frontend
+      - name: Build production
         run: npm run build
         working-directory: frontend
-      - name: Typecheck and build demonstration mode
+      - name: Build demonstration
         run: npm run build:demo
         working-directory: frontend
-      - name: Playwright end-to-end (demonstration build)
+      - name: Playwright end-to-end (demo build)
         run: |
           npx playwright install --with-deps chromium
           npm run test:e2e

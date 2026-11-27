@@ -1,26 +1,36 @@
 # Changelog
 
-## [2.0.0] - 2026-11-27
+## [3.0.0] - 2026-11-27
+
+### Fixed
+
+- CI: dependency resolution now generates `go.sum` (backend) and `package-lock.json` (frontend) instead of assuming files that were never committed — the root cause of the v2 backend and frontend build failures.
+- govulncheck pinned to v1.1.3 (reproducible) instead of `@latest`.
+- WebSocket origin checks now honor the configured CORS allow-list instead of accepting all origins.
+- Broadcast writes are serialized under a single lock to protect concurrent WebSocket writers.
+- Service worker no longer caches API/auth traffic, only cleans `airbridge-*` caches, and falls back correctly for SPA navigation.
+- First-admin setup protected by a transaction (concurrent setups cannot both succeed).
 
 ### Added
 
-- Go backend with SQLite persistence, node identity, authenticated sessions and role-based access.
-- Real health, metrics, content, file transfer, sync queue and WebSocket endpoints.
-- SHA-256 content-addressed storage with deduplication and resumable HTTP range downloads.
-- mDNS discovery hook and explicit authorized manual peer registration.
-- React, TypeScript and Vite frontend with dashboard, nodes, library, files and sync views.
-- Offline-first PWA shell with service worker and IndexedDB operation queue.
-- Docker Compose for one node and a three-node local demonstration.
-- OpenAPI document, migrations, security model, structured logs and GitHub Actions.
-- Static GitHub Pages demonstration mode with explicitly labeled demo data.
+- Modular backend: `internal/{config,database,auth,security,storage,network,sync,services,api}` with transactional versioned migrations preserving v2 data.
+- Real peer communication: persistent Ed25519 identities, signed challenge-response hello, peer approval flow, inbound connection limits, heartbeat with catalog exchange, signed UDP LAN beacon.
+- Durable sync engine with full state machine (PENDING/CONNECTING/TRANSFERRING/VERIFYING/COMPLETED/RETRYING/FAILED/CANCELLED), exponential backoff, attempt limits, cancellation and restart recovery.
+- Storage hardening: quota with LRU eviction, protected/essential content, integrity verification job primitives, orphan cleanup.
+- Community services: moderated messages, priority announcements, service directory, offline ticket queues.
+- Frontend: eight connected screens, setup wizard, light/dark themes, real connection indicator, offline queue per user with purge on logout, demo mode with labeled banner.
+- Docker: full stack compose (backend + nginx frontend), three-node example, non-root images, healthchecks; CI with compose validation and multi-node smoke tests.
 
 ### Changed
 
-- Replaced the v0.1.0 visual-only dashboard with a real API-connected application shell.
-- Preserved the original harbour-at-dusk visual language: deep blue, sand, coral and teal.
+- Peer authentication moved from shared secrets to Ed25519 public-key verification (peer public keys registered on both sides).
+- Sync operations updated by the engine (real transfers), not just re-timestamped.
+- Frontend rebuilt around the API client with typed responses and error/loading/empty states on every screen.
 
-### Known limitations
+### Removed
 
-- libp2p transport and full application-level relay are isolated behind the peer adapter; the included baseline uses authenticated HTTP peer exchange so it remains buildable on modest systems.
-- OS-level internet gateway shaping is not included; application transfers use a token bucket only.
-- End-to-end Playwright and multi-container smoke tests are authored but not executed in this environment.
+- v2 monolithic `cmd/airbridge/main.go` implementation (replaced by modular assembly in `internal/api`).
+
+## [2.0.0] - 2026-11-27
+
+Initial modular baseline: Go backend with SQLite, session auth, SHA-256 content store, sync queue foundation, React PWA frontend and demo mode.

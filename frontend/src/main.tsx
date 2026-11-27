@@ -7,10 +7,29 @@ import Dashboard from './pages/Dashboard'
 import Nodes from './pages/Nodes'
 import Library from './pages/Library'
 import Sync from './pages/Sync'
+import Messages from './pages/Messages'
+import Announcements from './pages/Announcements'
+import Services from './pages/Services'
+import Queues from './pages/Queues'
 import Login from './pages/Login'
+import Setup from './pages/Setup'
 import { isDemoMode } from './demo/flags'
 import DemoBanner from './demo/DemoBanner'
 import './styles.css'
+
+const appRoutes = (
+  <Routes>
+    <Route path="/" element={<Dashboard />} />
+    <Route path="/nodes" element={<Nodes />} />
+    <Route path="/library" element={<Library />} />
+    <Route path="/sync" element={<Sync />} />
+    <Route path="/messages" element={<Messages />} />
+    <Route path="/announcements" element={<Announcements />} />
+    <Route path="/services" element={<Services />} />
+    <Route path="/queues" element={<Queues />} />
+    <Route path="*" element={<Navigate to="/" replace />} />
+  </Routes>
+)
 
 function Protected({ children }: { children: ReactNode }) {
   const { user, loading } = useSession()
@@ -22,37 +41,22 @@ function Protected({ children }: { children: ReactNode }) {
 function Root() {
   if (isDemoMode()) {
     return (
-      <>
+      <SessionProvider>
         <DemoBanner />
-        <AppShell>
-          <Routes>
-            <Route path="/" element={<Dashboard />} />
-            <Route path="/nodes" element={<Nodes />} />
-            <Route path="/library" element={<Library />} />
-            <Route path="/sync" element={<Sync />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </AppShell>
-      </>
+        <AppShell>{appRoutes}</AppShell>
+      </SessionProvider>
     )
   }
   return (
     <SessionProvider>
       <Routes>
         <Route path="/login" element={<Login />} />
+        <Route path="/setup" element={<Setup />} />
         <Route
           path="/*"
           element={
             <Protected>
-              <AppShell>
-                <Routes>
-                  <Route path="/" element={<Dashboard />} />
-                  <Route path="/nodes" element={<Nodes />} />
-                  <Route path="/library" element={<Library />} />
-                  <Route path="/sync" element={<Sync />} />
-                  <Route path="*" element={<Navigate to="/" replace />} />
-                </Routes>
-              </AppShell>
+              <AppShell>{appRoutes}</AppShell>
             </Protected>
           }
         />
@@ -66,13 +70,15 @@ createRoot(document.getElementById('root')!).render(
     <HashRouter>
       <Root />
     </HashRouter>
-  </StrictMode>
+  </StrictMode>,
 )
 
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}))
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {})
+  })
 }
 
 window.addEventListener('online', () => {
-  import('./services/offline').then((m) => m.flushOffline()).catch(() => {})
+  void import('./services/offline').then((m) => m.flushOffline()).catch(() => {})
 })
