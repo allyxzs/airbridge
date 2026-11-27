@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#091c26" />
+  <meta name="description" content="AirBridge — local knowledge and connectivity for communities." />
+  <title>AirBridge — community network</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Primary navigation">
+      <a class="brand" href="#top" aria-label="AirBridge home">
+        <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
+        <span><strong>airbridge</strong><small>community network</small></span>
+      </a>
+      <div class="sidebar-rule"></div>
+      <nav>
+        <a class="nav-item active" href="#overview"><span class="nav-icon">⌁</span>Overview</a>
+        <a class="nav-item" href="#nodes"><span class="nav-icon">◌</span>Community nodes</a>
+        <a class="nav-item" href="#library"><span class="nav-icon">▤</span>Offline library</a>
+        <a class="nav-item" href="#services"><span class="nav-icon">⌘</span>Local services</a>
+        <a class="nav-item" href="#bandwidth"><span class="nav-icon">≋</span>Bandwidth</a>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="sync-status"><span class="pulse-dot"></span><span><b>Last sync</b><small>Today, 08:42 · 18 min ago</small></span></div>
+        <button class="outline-button" id="syncButton"><span>↻</span> Sync now</button>
+        <div class="profile"><span class="avatar">AM</span><span><b>Amara Mensah</b><small>Network steward</small></span><span class="more">···</span></div>
+      </div>
+    </aside>
+
+    <main class="main-content" id="top">
+      <header class="topbar">
+        <button class="mobile-menu" id="mobileMenu" aria-label="Open navigation">☰</button>
+        <div class="breadcrumbs"><span>AirBridge</span><span>/</span><b>Overview</b></div>
+        <div class="topbar-actions"><button class="icon-button" aria-label="Notifications">♢<span class="notification-dot"></span></button><button class="help-button">Need help?</button></div>
+      </header>
+
+      <section class="hero" id="overview">
+        <div>
+          <p class="eyebrow"><span class="live-line"></span>Live network view</p>
+          <h1>Your community,<br /><em>in reach.</em></h1>
+          <p class="hero-copy">A clear view of the knowledge, services, and connection moving through Mtoni Village.</p>
+        </div>
+        <div class="hero-aside"><span class="weather-icon">◒</span><span>Good morning, Amara</span><small>Network is healthy</small></div>
+      </section>
+
+      <section class="metric-grid" aria-label="Network summary">
+        <article class="metric-card featured"><div class="metric-label">Active devices <span class="tiny-dot green"></span></div><strong class="metric-value">48</strong><div class="metric-meta positive">↑ 12% <span>vs last week</span></div><div class="mini-bars" aria-hidden="true"><i style="height:25%"></i><i style="height:48%"></i><i style="height:38%"></i><i style="height:62%"></i><i style="height:52%"></i><i style="height:80%"></i><i style="height:71%"></i><i style="height:96%"></i></div></article>
+        <article class="metric-card"><div class="metric-label">Connected nodes <span class="tiny-dot cyan"></span></div><strong class="metric-value">7 <small>/ 8</small></strong><div class="metric-meta">One node needs attention</div><div class="node-ring"><span>87%</span></div></article>
+        <article class="metric-card"><div class="metric-label">Library requests <span class="tiny-dot gold"></span></div><strong class="metric-value">1,284</strong><div class="metric-meta positive">↑ 24% <span>this month</span></div><div class="sparkline"><svg viewBox="0 0 180 48" role="img" aria-label="Requests trending upward"><polyline points="0,41 20,34 40,37 60,22 80,28 100,17 120,22 140,8 160,14 180,3" /></svg></div></article>
+        <article class="metric-card"><div class="metric-label">Shared this month <span class="tiny-dot coral"></span></div><strong class="metric-value">63.8 <small>GB</small></strong><div class="metric-meta">Across all devices</div><div class="share-icon">↗</div></article>
+      </section>
+
+      <section class="content-grid">
+        <article class="panel network-panel" id="nodes">
+          <div class="panel-heading"><div><span class="section-kicker">The mesh</span><h2>Community nodes</h2></div><button class="text-button">View all <span>↗</span></button></div>
+          <div class="network-map" aria-label="Map showing connected community nodes">
+            <div class="map-grid"></div>
+            <svg class="connections" viewBox="0 0 600 265" preserveAspectRatio="none" aria-hidden="true"><path d="M92 168 L202 82 L335 147 L470 75 L535 192 M202 82 L270 218 M335 147 L270 218 M470 75 L535 192" /><path class="connection-live" d="M92 168 L202 82 L335 147 L470 75" /></svg>
+            <div class="map-label label-a">Mtoni Village</div><div class="map-label label-b">East Learning Hub</div><div class="map-label label-c">Market node</div><div class="map-label label-d">Kijiji Clinic</div>
+            <button class="map-node node-a" aria-label="Mtoni Village node, online"><span>AB</span></button><button class="map-node node-b" aria-label="East Learning Hub node, online"><span>EL</span></button><button class="map-node node-c" aria-label="Market node, online"><span>MN</span></button><button class="map-node node-d warning" aria-label="Kijiji Clinic node, needs attention"><span>KC</span></button><button class="map-node node-e" aria-label="Library node, online"><span>LB</span></button><div class="map-label label-e">Library relay</div>
+            <div class="map-legend"><span><i class="legend-dot online"></i>Online</span><span><i class="legend-dot warning"></i>Needs attention</span></div>
+          </div>
+          <div class="node-list"><div><span class="node-avatar teal">AB</span><span><b>AirBridge base</b><small>Gateway · Mtoni Village</small></span><span class="node-health"><i></i>Excellent</span></div><div><span class="node-avatar yellow">EL</span><span><b>East Learning Hub</b><small>Relay · 0.8 km away</small></span><span class="node-health"><i></i>Good</span></div><div><span class="node-avatar red">KC</span><span><b>Kijiji Clinic</b><small>Relay · 1.2 km away</small></span><span class="node-health attention"><i></i>Check signal</span></div></div>
+        </article>
+
+        <div class="side-stack">
+          <article class="panel library-panel" id="library"><div class="panel-heading"><div><span class="section-kicker">Shared knowledge</span><h2>Offline library</h2></div><button class="text-button">Browse <span>↗</span></button></div><div class="library-feature"><div class="book-cover coral-cover">+<br /><small>health<br />basics</small></div><div><span class="category">Health & wellbeing</span><h3>Community health basics</h3><p>32 people reading now</p><div class="progress"><span style="width:72%"></span></div></div></div><div class="library-row"><span class="book-icon green-cover">▧</span><span><b>Practical farming guide</b><small>Agriculture · 24 MB</small></span><span class="download-count">↓ 138</span></div></article>
+          <article class="panel services-panel" id="services"><div class="panel-heading"><div><span class="section-kicker">Always available</span><h2>Local services</h2></div><button class="add-button" aria-label="Add local service">+</button></div><div class="service-grid"><div class="service-item"><span class="service-symbol blue">▤</span><b>Community board</b><small>12 new posts</small></div><div class="service-item"><span class="service-symbol gold">⌂</span><b>Clinic queue</b><small>Open · 4 waiting</small></div><div class="service-item"><span class="service-symbol coral">▧</span><b>File exchange</b><small>86 shared files</small></div><div class="service-item"><span class="service-symbol green">☼</span><b>Weather station</b><small>Updated 6 min ago</small></div></div></article>
+        </div>
+      </section>
+
+      <section class="bottom-grid" id="bandwidth"><article class="panel bandwidth-panel"><div class="panel-heading"><div><span class="section-kicker">Fair access</span><h2>Bandwidth today</h2></div><span class="date-chip">27 Nov 2026 <span>⌄</span></span></div><div class="bandwidth-layout"><div class="bandwidth-chart"><div class="chart-y"><span>12 GB</span><span>8 GB</span><span>4 GB</span><span>0</span></div><div class="chart-area"><div class="chart-lines"><i></i><i></i><i></i><i></i></div><svg viewBox="0 0 530 160" preserveAspectRatio="none"><path class="area" d="M0 132 C35 118 52 130 76 102 S116 112 145 80 S190 108 218 74 S262 90 290 49 S330 70 360 42 S405 65 432 28 S476 64 530 18 L530 160 L0 160Z" /><path class="line" d="M0 132 C35 118 52 130 76 102 S116 112 145 80 S190 108 218 74 S262 90 290 49 S330 70 360 42 S405 65 432 28 S476 64 530 18" /></svg><div class="chart-x"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>Now</span></div></div></div><div class="bandwidth-stats"><div><span class="stat-dot purple"></span><span>Used</span><b>8.6 GB</b></div><div><span class="stat-dot cyan"></span><span>Available</span><b>3.4 GB</b></div><div class="quota"><span>Daily allowance</span><strong>12 GB</strong><div class="quota-bar"><i></i></div></div></div></div></article><aside class="panel quick-panel"><span class="section-kicker">A small nudge</span><div class="quote-mark">“</div><p>When one person<br /><strong>learns, the whole<br />village moves.</strong></p><span class="quote-source">— AirBridge principle</span><div class="signal-lines" aria-hidden="true">∿∿∿</div></aside></section>
+      <footer><span>AirBridge v0.1 · Built for the spaces between towers</span><span><a href="https://github.com/allyxzs/airbridge">Open source</a><span class="footer-sep">·</span> <a href="#top">System status <i></i></a></span></footer>
+    </main>
+  </div>
+  <div class="toast" id="toast" role="status">Network sync queued</div>
+  <script src="app.js"></script>
+</body>
+</html>
