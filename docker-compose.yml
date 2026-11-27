@@ -1,0 +1,12 @@
+services:
+  airbridge-node:
+    build: ./backend
+    ports: ["8080:8080"]
+    environment:
+      AIRBRIDGE_NODE_NAME: ${AIRBRIDGE_NODE_NAME:-airbridge-node}
+      AIRBRIDGE_DATA_DIR: /data
+      AIRBRIDGE_UPLOAD_MAX_BYTES: "524288000"
+    volumes: ["node-data:/data"]
+    restart: unless-stopped
+volumes:
+  node-data:

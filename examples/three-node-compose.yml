@@ -1,0 +1,32 @@
+# Three-node local demonstration. Multicast mDNS may not work across containers;
+# register peers manually with their service names (airbridge-a/b/c) or host IPs.
+services:
+  airbridge-a:
+    build: ./backend
+    environment: { AIRBRIDGE_NODE_NAME: "airbridge-a", AIRBRIDGE_DATA_DIR: "/data" }
+    ports: ["8081:8080"]
+    volumes: ["node-a:/data"]
+    networks: [airnet]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 3s
+  airbridge-b:
+    build: ./backend
+    environment: { AIRBRIDGE_NODE_NAME: "airbridge-b", AIRBRIDGE_DATA_DIR: "/data" }
+    ports: ["8082:8080"]
+    volumes: ["node-b:/data"]
+    networks: [airnet]
+  airbridge-c:
+    build: ./backend
+    environment: { AIRBRIDGE_NODE_NAME: "airbridge-c", AIRBRIDGE_DATA_DIR: "/data" }
+    ports: ["8083:8080"]
+    volumes: ["node-c:/data"]
+    networks: [airnet]
+networks:
+  airnet:
+    driver: bridge
+volumes:
+  node-a:
+  node-b:
+  node-c:

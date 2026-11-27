@@ -1,0 +1,3 @@
+The AirBridge service worker caches the app shell only.
+API requests always hit the network first so the dashboard
+never invents state while the local node is unavailable.

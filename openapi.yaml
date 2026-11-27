@@ -1,0 +1,66 @@
+openapi: 3.0.3
+info:
+  title: AirBridge Node API
+  version: 2.0.0
+  description: Local API for an AirBridge community node.
+servers:
+  - url: http://localhost:8080
+paths:
+  /healthz:
+    get:
+      summary: Node liveness
+      responses:
+        '200': {description: Healthy}
+  /readyz:
+    get:
+      summary: Node readiness
+      responses:
+        '200': {description: Ready}
+  /metrics:
+    get:
+      summary: Prometheus metrics
+      responses:
+        '200': {description: Metrics}
+  /api/v1/auth/login:
+    post:
+      summary: Create a session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [username, password]}
+      responses:
+        '200': {description: Session created}
+        '401': {description: Invalid credentials}
+  /api/v1/nodes:
+    get:
+      security: [{cookieAuth: []}]
+      summary: List known nodes
+      responses: {'200': {description: Node list}}
+    post:
+      security: [{cookieAuth: []}]
+      summary: Register an authorized remote node
+      responses: {'201': {description: Node registered}}
+  /api/v1/blobs:
+    post:
+      security: [{cookieAuth: []}]
+      summary: Upload content
+      responses: {'201': {description: Content stored}}
+  /api/v1/blobs/{sha256}:
+    get:
+      summary: Resumable content download
+      parameters:
+        - {name: sha256, in: path, required: true, schema: {type: string}}
+      responses: {'200': {description: Content stream}, '206': {description: Partial content}}
+  /api/v1/library:
+    get:
+      summary: Search offline library
+      responses: {'200': {description: Library items}}
+  /api/v1/sync:
+    get:
+      security: [{cookieAuth: []}]
+      summary: List durable sync operations
+      responses: {'200': {description: Sync queue}}
+components:
+  securitySchemes:
+    cookieAuth: {type: apiKey, in: cookie, name: airbridge_session}
