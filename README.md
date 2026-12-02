@@ -1,11 +1,11 @@
-# AirBridge v6.0.0
+# AirBridge v7.0.0
 
 > Community network infrastructure — local knowledge, communication and authorized peer transfer that survives without the internet.
 
 <div align="center">
   <img src="assets/airbridge-mark.svg" width="104" alt="AirBridge logo" /><br /><br />
-  <img src="assets/banner.svg" width="920" alt="AirBridge v6.0.0 banner" /><br /><br />
-  <img src="https://img.shields.io/badge/version-v6.0.0-ff6f59?style=flat-square&labelColor=10303f" alt="Version" />
+  <img src="assets/banner.svg" width="920" alt="AirBridge v7.0.0 banner" /><br /><br />
+  <img src="https://img.shields.io/badge/version-v7.0.0-ff6f59?style=flat-square&labelColor=10303f" alt="Version" />
   <img src="https://img.shields.io/badge/backend-Go%201.27-3fd0c9?style=flat-square&labelColor=10303f" alt="Go backend" />
   <img src="https://img.shields.io/badge/frontend-React%20%2B%20TS%20%2B%20Vite-f4b860?style=flat-square&labelColor=10303f" alt="Frontend" />
   <img src="https://img.shields.io/badge/storage-SQLite%20%2B%20content%20store-ede4d3?style=flat-square&labelColor=10303f" alt="Storage" />
@@ -15,6 +15,10 @@
 ## The problem
 
 When the internet is slow, metered or absent, communities lose access to learning materials, local services and each other. AirBridge keeps an independent local layer alive: every node stores content, runs services and exchanges authorized data with nearby nodes — all without depending on external connectivity.
+
+## What changed in v7
+
+Version 7.0.0 fixes the strict TypeScript parse failure, missing sync clock reference, missing owner-cache method, and broken heartbeat wiring. It restores the WebSocket hub with serialized writes, ping/pong liveness checks and bounded read/write deadlines. Docker and CI now use a committed npm lockfile, deterministic frontend installs, aligned Go toolchains, explicit build/test stages and more useful failure diagnostics. The service-worker cache is versioned to replace stale v6 shells.
 
 ## What changed in v6
 
@@ -95,7 +99,7 @@ The GitHub Pages build serves the real React frontend in explicitly labeled demo
 
 ## Limitations (honest boundary)
 
-Peer exchange is application-level HTTP authenticated with Ed25519 — not libp2p transport and not IP mesh routing. There is no OS-level internet sharing/QoS, no full-text media transcription, and mDNS is represented by the signed UDP beacon (cross-subnet discovery needs manual peers). Tests were authored but **not executed in this environment** — the CI workflows run them on push; see `DELIVERY_REPORT.md` for the validated/unvalidated breakdown.
+Peer exchange is application-level HTTP authenticated with Ed25519 — not libp2p transport and not IP mesh routing. There is no OS-level internet sharing/QoS, no full-text media transcription, and mDNS is represented by the signed UDP beacon (cross-subnet discovery needs manual peers). Frontend typecheck and production/demo builds were executed for this release. Backend compilation and container builds must still be confirmed in GitHub Actions; see `DELIVERY_REPORT.md` for the validated/unvalidated breakdown.
 
 ## License
 

@@ -1,17 +1,17 @@
-# AirBridge v6.0.0 — delivery report
+# AirBridge v7.0.0 — delivery report
 
-## Included
+## Corrections included
 
-- Pinned backend CI and Docker builder to Go 1.27.4; the builder and runtime use Alpine 3.24.
-- Removed a redundant module download from the Docker build and enabled plain Docker build output for actionable CI logs.
-- Updated checkout, setup-go, setup-node, artifact and Pages Actions to Node 24 compatible releases.
-- Preserved the v5 Diagnostics page, TypeScript import fix, dependency updates, and package exclusion for local `.env.*` files.
-- Updated API, app, demo, OpenAPI and service-worker metadata to v6.0.0.
+- Fixed the frontend TS1005 parser error that prevented all frontend builds.
+- Fixed backend timestamp references, the library owner cache call, and heartbeat client wiring.
+- Added the missing WebSocket hub and hardened connection handling with origin checks, serialized writes, ping/pong keepalive and timeouts.
+- Added `frontend/package-lock.json` and changed automated/frontend container installs to `npm ci`.
+- Updated API, demo, service-worker, package, banner and README metadata to v7.0.0.
 
-## CI failure evidence
+## Validation performed
 
-The supplied run screenshot confirms that the Docker workflow failed at “Build backend image” and that several checks failed, but the compiler output itself is not visible. The v6 image and toolchain are now explicitly aligned, redundant module resolution is removed, and the workflow is configured to show full Docker build output. The exact underlying backend compile error cannot be confirmed from the supplied image alone.
+- `npm run typecheck` — passed.
+- `npm run build` — passed.
+- `npm run build:demo` — passed.
 
-## Validation status
-
-The ZIP was packaged and its archive integrity checked. Builds, tests, Docker image creation, deployment and vulnerability analysis were not executed in this environment. The updated Actions need to run on the repository to confirm the fixes.
+Backend Go compilation, race tests, Docker/Compose builds, GitHub Pages deployment and govulncheck could not be executed in this workspace because the Go and Docker executables are unavailable here. Dedicated GitHub Actions jobs remain configured to run those checks. The Go-related fixes were reviewed against the reported failing symbols, but those remote checks still need to complete before calling them validated.

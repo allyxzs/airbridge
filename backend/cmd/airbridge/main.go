@@ -60,7 +60,7 @@ func main() {
 		}
 	}
 
-	node.Peers.StartHeartbeat(ctx, func(peerID string, entries []network.CatalogEntry) {
+	node.PeerClient.StartHeartbeat(ctx, func(peerID string, entries []network.CatalogEntry) {
 		store := node.Store
 		for _, e := range entries {
 			_, _ = node.DB.Exec(`INSERT INTO peer_catalog(peer_id,sha256,size,seen_at) VALUES(?,?,?,?)

@@ -1,5 +1,23 @@
 # Changelog
 
+## [7.0.0] - 2026-12-02
+
+### Fixed
+
+- Restored the missing closing parenthesis in the session provider that caused TypeScript TS1005 and blocked frontend, Docker and Pages builds.
+- Added the owner cache setter and routed library owner writes through the shared cache instance.
+- Fixed sync timestamps to use the database package's UTC clock helper.
+- Connected the heartbeat loop to the `PeerClient` instance created during node assembly.
+- Restored the missing WebSocket hub implementation with serialized writes, origin validation, ping/pong keepalive and bounded read/write deadlines.
+- Committed the frontend lockfile and switched CI and Docker installs to deterministic lockfile-based installation.
+
+### Improved
+
+- Removed the redundant dynamic import warning in the offline queue handling.
+- Updated all release metadata and service-worker cache namespace to v7.0.0.
+- Expanded backend CI diagnostics and kept formatting, build, vet, race tests and vulnerability analysis as distinct steps.
+
+
 ## [6.0.0] - 2026-12-02
 
 ### Fixed

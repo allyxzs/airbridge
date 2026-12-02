@@ -17,9 +17,9 @@ import (
 
 // Errors surfaced by the store.
 var (
-	ErrTooLarge   = errors.New("content exceeds configured upload limit")
-	ErrQuotaFull  = errors.New("storage quota reached")
-	ErrNotFound   = errors.New("content not found")
+	ErrTooLarge     = errors.New("content exceeds configured upload limit")
+	ErrQuotaFull    = errors.New("storage quota reached")
+	ErrNotFound     = errors.New("content not found")
 	ErrHashMismatch = errors.New("content hash mismatch")
 )
 
@@ -37,10 +37,10 @@ type Blob struct {
 
 // Store is the content-addressed store.
 type Store struct {
-	db       *sql.DB
-	root     string
-	maxSize  int64
-	quotaMB  int64
+	db      *sql.DB
+	root    string
+	maxSize int64
+	quotaMB int64
 }
 
 // New builds a store rooted at dir.
@@ -84,7 +84,6 @@ func (s *Store) Put(r io.Reader, mime string) (Blob, error) {
 	if !errors.Is(err, sql.ErrNoRows) {
 		return Blob{}, err
 	}
-
 
 	if err := s.enforceQuota(n); err != nil {
 		return Blob{}, err
@@ -138,7 +137,9 @@ func (s *Store) OpenPath(sha string) (*os.File, string, int64, error) {
 }
 
 // Touch refreshes last_accessed for LRU accounting.
-func (s *Store) Touch(sha string) { _, _ = s.db.Exec("UPDATE blobs SET last_accessed=? WHERE sha256=?", Now(), sha) }
+func (s *Store) Touch(sha string) {
+	_, _ = s.db.Exec("UPDATE blobs SET last_accessed=? WHERE sha256=?", Now(), sha)
+}
 
 // SetProtection marks essential content exempt from eviction.
 func (s *Store) SetProtection(sha string, protected bool) error {

@@ -14,25 +14,26 @@ import (
 	"sync"
 	"time"
 
+	"github.com/allyxzs/airbridge/backend/internal/database"
 	"github.com/allyxzs/airbridge/backend/internal/network"
 	"github.com/allyxzs/airbridge/backend/internal/storage"
 )
 
 // Operation states.
 const (
-	StatePending     = "PENDING"
-	StateConnecting  = "CONNECTING"
+	StatePending      = "PENDING"
+	StateConnecting   = "CONNECTING"
 	StateTransferring = "TRANSFERRING"
-	StateVerifying   = "VERIFYING"
-	StateCompleted   = "COMPLETED"
-	StateRetrying    = "RETRYING"
-	StateFailed      = "FAILED"
-	StateCancelled   = "CANCELLED"
+	StateVerifying    = "VERIFYING"
+	StateCompleted    = "COMPLETED"
+	StateRetrying     = "RETRYING"
+	StateFailed       = "FAILED"
+	StateCancelled    = "CANCELLED"
 )
 
 // Kinds of durable operations.
 const (
-	KindFetch  = "fetch"   // pull blob from a peer
+	KindFetch     = "fetch"     // pull blob from a peer
 	KindReplicate = "replicate" // push a local blob reference to peers via catalog
 )
 
@@ -57,16 +58,16 @@ type fetchPayload struct {
 
 // Engine executes the durable queue with bounded concurrency.
 type Engine struct {
-	db      *sql.DB
-	store   *storage.Store
-	peers   *network.Manager
-	client  *network.PeerClient
-	log     *slog.Logger
+	db          *sql.DB
+	store       *storage.Store
+	peers       *network.Manager
+	client      *network.PeerClient
+	log         *slog.Logger
 	maxAttempts int
-	sem     chan struct{}
-	mu      sync.Mutex
-	cancelled map[string]bool
-	wake    chan struct{}
+	sem         chan struct{}
+	mu          sync.Mutex
+	cancelled   map[string]bool
+	wake        chan struct{}
 }
 
 // NewEngine builds the engine.
@@ -84,7 +85,7 @@ func (e *Engine) Enqueue(ctx context.Context, kind string, payload any, priority
 	}
 	id := network.NewNonce()
 	_, err = e.db.ExecContext(ctx, `INSERT INTO sync_operations(id,kind,payload,priority,status,next_attempt_at,created_at,updated_at)
-		VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING`, id, kind, string(data), priority, StatePending, Now(), Now(), Now())
+		VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING`, id, kind, string(data), priority, StatePending, database.Now(), database.Now(), database.Now())
 	if err != nil {
 		return "", err
 	}
@@ -124,7 +125,7 @@ func (e *Engine) Cancel(ctx context.Context, id string) error {
 	e.cancelled[id] = true
 	e.mu.Unlock()
 	res, err := e.db.ExecContext(ctx, `UPDATE sync_operations SET status=?, updated_at=? WHERE id IN (SELECT id FROM sync_operations WHERE id=? AND status IN (?,?,?))`,
-		StateCancelled, Now(), id, StatePending, StateRetrying, StateConnecting)
+		StateCancelled, database.Now(), id, StatePending, StateRetrying, StateConnecting)
 	if err != nil {
 		return err
 	}
@@ -138,7 +139,7 @@ func (e *Engine) Cancel(ctx context.Context, id string) error {
 // recoverPending re-queues interrupted work after restart.
 func (e *Engine) recoverPending(ctx context.Context) {
 	_, _ = e.db.ExecContext(ctx, `UPDATE sync_operations SET status=?, updated_at=? WHERE status IN (?,?,?)`,
-		StatePending, Now(), StateConnecting, StateTransferring, StateVerifying)
+		StatePending, database.Now(), StateConnecting, StateTransferring, StateVerifying)
 }
 
 // Run drives the worker loop until ctx is cancelled.
@@ -161,7 +162,7 @@ func (e *Engine) processNext(ctx context.Context) bool {
 	var op Operation
 	var payload fetchPayload
 	err := e.db.QueryRowContext(ctx, `SELECT id,kind,payload,attempts FROM sync_operations WHERE status IN (?,?) AND next_attempt_at<=?
-		ORDER BY priority DESC, created_at ASC LIMIT 1`, StatePending, StateRetrying, Now()).Scan(&op.ID, &op.Kind, &op.Payload, &op.Attempts)
+		ORDER BY priority DESC, created_at ASC LIMIT 1`, StatePending, StateRetrying, database.Now()).Scan(&op.ID, &op.Kind, &op.Payload, &op.Attempts)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false
 	}
@@ -223,8 +224,8 @@ func (e *Engine) peerAddress(ctx context.Context, peerID string) (string, bool) 
 }
 
 func (e *Engine) setState(ctx context.Context, id, state, lastErr string) {
-	_, _ = e.db.ExecContext(ctx, `UPDATE sync_operations SET status=?, last_error=?, updated_at=? WHERE id=?`, state, lastErr, Now(), id)
-	_, _ = e.db.ExecContext(ctx, `INSERT INTO sync_history(op_id,sha256,state,detail,created_at) VALUES(?,?,?,?,?)`, id, "", state, lastErr, Now())
+	_, _ = e.db.ExecContext(ctx, `UPDATE sync_operations SET status=?, last_error=?, updated_at=? WHERE id=?`, state, lastErr, database.Now(), id)
+	_, _ = e.db.ExecContext(ctx, `INSERT INTO sync_history(op_id,sha256,state,detail,created_at) VALUES(?,?,?,?,?)`, id, "", state, lastErr, database.Now())
 }
 
 // failOrRetry applies exponential backoff or fails permanently.
@@ -237,10 +238,15 @@ func (e *Engine) failOrRetry(ctx context.Context, id string, attempts int, cause
 	}
 	delay := time.Duration(1<<uint(min(attempts, 6))) * time.Second
 	_, _ = e.db.ExecContext(ctx, `UPDATE sync_operations SET status=?, attempts=?, last_error=?, next_attempt_at=?, updated_at=? WHERE id=?`,
-		StateRetrying, attempts, cause, time.Now().Add(delay).UTC().Format(time.RFC3339), Now(), id)
+		StateRetrying, attempts, cause, time.Now().Add(delay).UTC().Format(time.RFC3339), database.Now(), id)
 }
 
-func min(a, b int) int { if a < b { return a }; return b }
+func min(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}
 
 // History returns recent sync history rows.
 func (e *Engine) History(ctx context.Context, limit int) ([]map[string]any, error) {

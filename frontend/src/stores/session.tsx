@@ -56,7 +56,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setUser(null)
       setNode(null)
     }
-  }, [user]
+  }, [user])
 
   const value = useMemo(
     () => ({ user, node, loading, signIn, signOut, refresh }),

@@ -21,13 +21,14 @@ import (
 
 // Server carries the assembled application (fields in wiring.go, handlers in server.go).
 type Server struct {
-	DB    *sql.DB
-	Cfg   config.Config
-	Auth  *auth.Service
-	Store *storage.Store
-	Peers *network.Manager
-	Sync  *syncengine.Engine
-	Log   *slog.Logger
+	DB         *sql.DB
+	Cfg        config.Config
+	Auth       *auth.Service
+	Store      *storage.Store
+	Peers      *network.Manager
+	PeerClient *network.PeerClient
+	Sync       *syncengine.Engine
+	Log        *slog.Logger
 
 	limiter      *security.Limiter
 	loginLimiter *security.Limiter
@@ -39,10 +40,10 @@ type Server struct {
 func New(db *sql.DB, cfg config.Config, authSvc *auth.Service, store *storage.Store, peers *network.Manager, engine *syncengine.Engine, log *slog.Logger) *Server {
 	return &Server{
 		DB: db, Cfg: cfg, Auth: authSvc, Store: store, Peers: peers, Sync: engine, Log: log,
-		limiter: security.NewLimiter(cfg.RatePerSec, cfg.RateBurst),
+		limiter:      security.NewLimiter(cfg.RatePerSec, cfg.RateBurst),
 		loginLimiter: security.NewLimiter(0.2, 5), // ~1 login per 5s per IP, burst 5
-		hub:     newHub(),
-		started: time.Now(),
+		hub:          newHub(),
+		started:      time.Now(),
 	}
 }
 
@@ -70,6 +71,7 @@ func NewNode(cfg config.Config, log *slog.Logger) (*Server, func(), error) {
 	client := network.NewPeerClient(peers, log, time.Duration(cfg.HeartbeatSecs)*time.Second)
 	engine := syncengine.NewEngine(db, store, peers, client, log, cfg.MaxAttempts, cfg.MaxConcurrent)
 	srv := New(db, cfg, authSvc, store, peers, engine, log)
+	srv.PeerClient = client
 
 	stop := func() {
 		client.Stop()
@@ -85,3 +87,9 @@ type ownerCache struct {
 }
 
 var owners = &ownerCache{items: map[string]string{}}
+
+func (c *ownerCache) set(id, owner string) {
+	c.mu.Lock()
+	c.items[id] = owner
+	c.mu.Unlock()
+}

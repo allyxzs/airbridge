@@ -17,6 +17,7 @@ import Setup from './pages/Setup'
 import { isDemoMode } from './demo/flags'
 import DemoBanner from './demo/DemoBanner'
 import './styles.css'
+import { flushOffline } from './services/offline'
 
 const appRoutes = (
   <Routes>
@@ -82,5 +83,5 @@ if ('serviceWorker' in navigator) {
 }
 
 window.addEventListener('online', () => {
-  void import('./services/offline').then((m) => m.flushOffline()).catch(() => {})
+  void flushOffline().catch(() => {})
 })

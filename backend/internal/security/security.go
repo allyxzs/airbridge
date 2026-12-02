@@ -19,7 +19,10 @@ type Limiter struct {
 	burst   float64
 }
 
-type bucket struct { tokens float64; at time.Time }
+type bucket struct {
+	tokens float64
+	at     time.Time
+}
 
 // NewLimiter creates a limiter granting burst tokens, refilled at rate/sec.
 func NewLimiter(rate, burst float64) *Limiter {
@@ -98,7 +101,7 @@ func Middleware(allowedOrigins []string, next http.Handler) http.Handler {
 				w.Header().Set("Access-Control-Max-Age", "600")
 				w.WriteHeader(204)
 				return
-		}
+			}
 		}
 		next.ServeHTTP(w, r)
 	})

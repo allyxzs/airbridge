@@ -40,21 +40,21 @@ type HelloResponse struct {
 
 // PeerClient performs authenticated outbound calls to authorized peers.
 type PeerClient struct {
-	mgr      *Manager
-	client   *http.Client
-	log      *slog.Logger
+	mgr       *Manager
+	client    *http.Client
+	log       *slog.Logger
 	heartbeat time.Duration
-	stop     chan struct{}
+	stop      chan struct{}
 }
 
 // NewPeerClient builds the client with conservative timeouts.
 func NewPeerClient(mgr *Manager, log *slog.Logger, heartbeat time.Duration) *PeerClient {
 	return &PeerClient{
-		mgr: mgr,
-		client: &http.Client{Timeout: 10 * time.Second},
-		log:      log,
+		mgr:       mgr,
+		client:    &http.Client{Timeout: 10 * time.Second},
+		log:       log,
 		heartbeat: heartbeat,
-		stop:     make(chan struct{}),
+		stop:      make(chan struct{}),
 	}
 }
 
@@ -118,7 +118,7 @@ func (c *PeerClient) StartHeartbeat(ctx context.Context, onCatalog func(peerID s
 			case <-t.C:
 				c.pingAll(ctx, onCatalog)
 			}
-			}
+		}
 	}()
 }
 

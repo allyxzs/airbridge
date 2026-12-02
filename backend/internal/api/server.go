@@ -18,11 +18,10 @@ import (
 	"github.com/allyxzs/airbridge/backend/internal/services"
 	"github.com/allyxzs/airbridge/backend/internal/storage"
 	syncengine "github.com/allyxzs/airbridge/backend/internal/sync"
-	"github.com/gorilla/websocket"
 )
 
 // Version is the node software version.
-const Version = "6.0.0"
+const Version = "7.0.0"
 
 // Handler builds the full route table with security headers.
 func (s *Server) Handler() http.Handler {
@@ -310,7 +309,7 @@ func (s *Server) libraryAdd(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, "could not register material")
 		return
 	}
-	ownerCache.set(id, u.Username)
+	owners.set(id, u.Username)
 	writeJSON(w, 201, map[string]string{"id": id, "sha256": in.BlobSHA256})
 }
 
@@ -543,31 +542,7 @@ func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 403, "origin not allowed")
 		return
 	}
-	up := websocket.Upgrader{CheckOrigin: func(req *http.Request) bool {
-		if req.Header.Get("Origin") == "" {
-			return true
-		}
-		for _, o := range s.Cfg.CORSOriginsList() {
-			if req.Header.Get("Origin") == o {
-				return true
-			}
-		}
-		return false
-	}}
-	c, err := up.Upgrade(w, r, nil)
-	if err != nil {
-		return
-	}
-	s.hub.add(c)
-	defer func() { s.hub.remove(c); _ = c.Close() }()
-	c.SetReadLimit(4096)
-	_ = c.SetReadDeadline(time.Now().Add(60 * time.Second))
-	c.SetPongHandler(func(string) error { _ = c.SetReadDeadline(time.Now().Add(60 * time.Second)); return nil })
-	for {
-		if _, _, err := c.ReadMessage(); err != nil {
-			return
-		}
-	}
+	s.serveWebSocket(w, r)
 }
 
 // --- peer endpoints ---
@@ -629,7 +604,7 @@ func (s *Server) catalogSnapshot(ctx context.Context) []network.CatalogEntry {
 }
 
 func (s *Server) peerBlob(w http.ResponseWriter, r *http.Request) {
-    writeErr(w, http.StatusServiceUnavailable, "Peer downloads temporarily disabled pending security review")
+	writeErr(w, http.StatusServiceUnavailable, "Peer downloads temporarily disabled pending security review")
 }
 
 // --- helpers ---

@@ -1,8 +1,8 @@
-/* AirBridge service worker v6.
+/* AirBridge service worker v7.
    Caches the app shell only; never caches /api/ or authenticated responses.
    Requires HTTPS or localhost (browser restriction). Scope: ./ (relative),
    which keeps it compatible with GitHub Pages subdirectory hosting. */
-const CACHE = 'airbridge-shell-v6';
+const CACHE = 'airbridge-shell-v7';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', (event) => {
