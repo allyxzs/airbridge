@@ -1,5 +1,19 @@
 # Changelog
 
+## [6.0.0] - 2026-12-02
+
+### Fixed
+
+- Pinned the backend Docker builder to the published Go 1.27.4 Alpine 3.24 image and aligned the runtime to Alpine 3.24. CI uses the same Go patch.
+- Removed the redundant `go mod download` after `go mod tidy`; the build now reports module-resolution output and avoids a second independent dependency fetch.
+- Upgraded GitHub Actions to Node 24 compatible releases, addressing the deprecation warning visible in the v5 workflow run.
+- Kept v5's TypeScript import cleanup, current dependency set, diagnostics page and package-script protection for local environment files.
+
+### Improved
+
+- Docker build logs now use plain progress output to expose the actual failing compiler or module line in Actions.
+- Rotated API, package, demo, OpenAPI and service-worker metadata to v6.
+
 ## [5.0.0] - 2026-12-02
 
 ### Fixed

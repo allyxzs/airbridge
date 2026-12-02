@@ -4,7 +4,7 @@ AirBridge v5 adds the Diagnostics screen and updates the build toolchains. It do
 
 ## Runtime requirements
 
-- Go 1.27 or newer for local backend builds.
+- Go 1.27.4 or newer for local backend builds.
 - Node.js 24 or newer for frontend development.
 - Docker Compose users can use the updated project images.
 

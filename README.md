@@ -1,11 +1,11 @@
-# AirBridge v5.0.0
+# AirBridge v6.0.0
 
 > Community network infrastructure — local knowledge, communication and authorized peer transfer that survives without the internet.
 
 <div align="center">
   <img src="assets/airbridge-mark.svg" width="104" alt="AirBridge logo" /><br /><br />
-  <img src="assets/banner.svg" width="920" alt="AirBridge v5.0.0 banner" /><br /><br />
-  <img src="https://img.shields.io/badge/version-v5.0.0-ff6f59?style=flat-square&labelColor=10303f" alt="Version" />
+  <img src="assets/banner.svg" width="920" alt="AirBridge v6.0.0 banner" /><br /><br />
+  <img src="https://img.shields.io/badge/version-v6.0.0-ff6f59?style=flat-square&labelColor=10303f" alt="Version" />
   <img src="https://img.shields.io/badge/backend-Go%201.27-3fd0c9?style=flat-square&labelColor=10303f" alt="Go backend" />
   <img src="https://img.shields.io/badge/frontend-React%20%2B%20TS%20%2B%20Vite-f4b860?style=flat-square&labelColor=10303f" alt="Frontend" />
   <img src="https://img.shields.io/badge/storage-SQLite%20%2B%20content%20store-ede4d3?style=flat-square&labelColor=10303f" alt="Storage" />
@@ -15,6 +15,10 @@
 ## The problem
 
 When the internet is slow, metered or absent, communities lose access to learning materials, local services and each other. AirBridge keeps an independent local layer alive: every node stores content, runs services and exchanges authorized data with nearby nodes — all without depending on external connectivity.
+
+## What changed in v6
+
+The v6.0.0 release pins the backend image and CI to Go 1.27.4 with matching Alpine 3.24 stages. It also updates the GitHub Actions to Node 24 compatible releases and makes Docker build output show compiler and dependency details when a build fails.
 
 ## What changed in v5
 
@@ -57,7 +61,7 @@ Peer communication is application-level: authenticated with per-node Ed25519 ide
 
 ## Quick start
 
-Requirements: Go 1.27+, Node 24+, or Docker with Compose.
+Requirements: Go 1.27.4+, Node 24+, or Docker with Compose.
 
 ```bash
 # Full stack (backend + UI through the proxy)

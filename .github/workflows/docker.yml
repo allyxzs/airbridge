@@ -9,11 +9,11 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build backend image
-        run: docker build -t airbridge-node:ci ./backend
+        run: docker build --progress=plain -t airbridge-node:ci ./backend
       - name: Build frontend image
-        run: docker build -t airbridge-web:ci ./frontend
+        run: docker build --progress=plain -t airbridge-web:ci ./frontend
       - name: Validate compose files
         run: |
           docker compose config >/dev/null

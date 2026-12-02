@@ -2,7 +2,7 @@ import type { LibraryItem, Message, Announcement, DirectoryEntry, SyncOperation 
 
 export interface Health { status: string; version: string; node_id: string }
 
-export const demoHealth: Health = { status: 'demo', version: '5.0.0', node_id: '00000000demo0000' }
+export const demoHealth: Health = { status: 'demo', version: '6.0.0', node_id: '00000000demo0000' }
 
 export interface DemoNode {
   id: string
@@ -17,9 +17,9 @@ export interface DemoNode {
 }
 
 export const demoNodes: DemoNode[] = [
-  { id: 'demo-1', name: 'Mtoni base', address: 'demo://mtoni-base', pubkey: 'demo', approved: true, status: 'online', latency_ms: 12, version: '5.0.0', last_seen: 'demo' },
-  { id: 'demo-2', name: 'Learning hub', address: 'demo://learning-hub', pubkey: 'demo', approved: true, status: 'online', latency_ms: 27, version: '5.0.0', last_seen: 'demo' },
-  { id: 'demo-3', name: 'Market node', address: 'demo://market-node', pubkey: 'demo', approved: true, status: 'unreachable', latency_ms: 0, version: '5.0.0', last_seen: 'demo' },
+  { id: 'demo-1', name: 'Mtoni base', address: 'demo://mtoni-base', pubkey: 'demo', approved: true, status: 'online', latency_ms: 12, version: '6.0.0', last_seen: 'demo' },
+  { id: 'demo-2', name: 'Learning hub', address: 'demo://learning-hub', pubkey: 'demo', approved: true, status: 'online', latency_ms: 27, version: '6.0.0', last_seen: 'demo' },
+  { id: 'demo-3', name: 'Market node', address: 'demo://market-node', pubkey: 'demo', approved: true, status: 'unreachable', latency_ms: 0, version: '6.0.0', last_seen: 'demo' },
 ]
 
 // Original placeholder texts written for the demo; no third-party content.
