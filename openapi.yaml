@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: AirBridge Node API
-  version: 4.0.0
+  version: 5.0.0
   description: Local API for one AirBridge community node. Session cookie authentication unless noted.
 servers:
   - url: http://localhost:8080

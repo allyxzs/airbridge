@@ -1,5 +1,24 @@
 # Changelog
 
+## [5.0.0] - 2026-12-02
+
+### Fixed
+
+- Removed a stale unused API import from the connection hook that failed strict TypeScript checks, blocking frontend, Docker and Pages builds.
+- Updated the Go toolchain, SQLite driver, crypto module and govulncheck to maintained releases to address the obsolete runtime/dependency scan path.
+- Kept the v4 fixes for lockfile-free Docker builds and the three-node Compose context.
+- Hardened the package script to exclude local `.env.*` files while preserving the safe `.env.example` template.
+
+### Added
+
+- Added a diagnostics screen with live `/healthz` and `/readyz` checks, response latency, browser network status, service-worker state, automatic refresh and a copyable support report.
+- Added an explicit v5 service-worker cache namespace so clients replace the previous app shell.
+
+### Changed
+
+- Upgraded CI to Go 1.27 and Node 24 and aligned the backend container with the same Go toolchain.
+- Updated API, demo data, frontend metadata and documentation to v5.0.0.
+
 ## [4.0.0] - 2026-12-02
 
 ### Fixed

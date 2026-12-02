@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { api } from '../services/api'
 import { isDemoMode } from '../demo/flags'
 
 /** Tracks whether the local node API is actually reachable (not just the browser). */

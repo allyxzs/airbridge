@@ -11,6 +11,7 @@ import Messages from './pages/Messages'
 import Announcements from './pages/Announcements'
 import Services from './pages/Services'
 import Queues from './pages/Queues'
+import Diagnostics from './pages/Diagnostics'
 import Login from './pages/Login'
 import Setup from './pages/Setup'
 import { isDemoMode } from './demo/flags'
@@ -27,6 +28,7 @@ const appRoutes = (
     <Route path="/announcements" element={<Announcements />} />
     <Route path="/services" element={<Services />} />
     <Route path="/queues" element={<Queues />} />
+    <Route path="/diagnostics" element={<Diagnostics />} />
     <Route path="*" element={<Navigate to="/" replace />} />
   </Routes>
 )

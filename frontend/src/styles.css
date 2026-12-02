@@ -1,4 +1,4 @@
-/* AirBridge v3 — harbour at dusk. Deep blue, sand, coral, teal.
+/* AirBridge v5 — harbour at dusk. Deep blue, sand, coral, teal.
    Light and dark themes; dark remains the default identity. */
 :root {
   color-scheme: light dark;
@@ -164,3 +164,15 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
   .main-content { padding-top: 64px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } html { scroll-behavior: auto; } }
+
+/* Node diagnostics */
+.diagnostic-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+.diagnostic-card { background: rgba(127,127,127,.06); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 17px 18px; }
+.diagnostic-card h3 { font-size: 14px; font-weight: 600; }
+.diagnostic-card p { color: var(--sand-faint); font-size: 12px; margin-top: 5px; overflow-wrap: anywhere; }
+.diagnostic-state { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 700; margin-top: 12px; }
+.diagnostic-state::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.diagnostic-state.ok { color: var(--green); }
+.diagnostic-state.bad { color: var(--coral); }
+.diagnostic-state.wait { color: var(--gold); }
+.diagnostic-actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }

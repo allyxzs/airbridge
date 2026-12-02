@@ -14,6 +14,7 @@ const nav = [
   { to: '/announcements', label: 'Announcements' },
   { to: '/services', label: 'Services' },
   { to: '/queues', label: 'Queues' },
+  { to: '/diagnostics', label: 'Diagnostics' },
 ]
 
 export default function AppShell({ children }: { children: ReactNode }) {

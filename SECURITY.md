@@ -2,7 +2,7 @@
 
 AirBridge assumes a community-operated local network where every participating node and user must be explicitly approved. It is not an anonymity system and must never be used to bypass provider controls, harvest credentials or distribute unauthorized material.
 
-## Controls implemented in v3
+## Controls implemented in v5
 
 Accounts: bcrypt password hashing, HttpOnly + SameSite=Lax session cookies (Secure when served over TLS), server-side session records with expiry and revocation on logout, five RBAC roles (admin, operator, moderator, user, visitor) enforced per route, and a transactional first-admin setup that cannot race.
 

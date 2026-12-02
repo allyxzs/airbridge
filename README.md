@@ -1,12 +1,12 @@
-# AirBridge v4.0.0
+# AirBridge v5.0.0
 
 > Community network infrastructure — local knowledge, communication and authorized peer transfer that survives without the internet.
 
 <div align="center">
   <img src="assets/airbridge-mark.svg" width="104" alt="AirBridge logo" /><br /><br />
-  <img src="assets/banner.svg" width="920" alt="AirBridge v4.0.0 banner" /><br /><br />
-  <img src="https://img.shields.io/badge/version-v4.0.0-ff6f59?style=flat-square&labelColor=10303f" alt="Version" />
-  <img src="https://img.shields.io/badge/backend-Go%201.22-3fd0c9?style=flat-square&labelColor=10303f" alt="Go backend" />
+  <img src="assets/banner.svg" width="920" alt="AirBridge v5.0.0 banner" /><br /><br />
+  <img src="https://img.shields.io/badge/version-v5.0.0-ff6f59?style=flat-square&labelColor=10303f" alt="Version" />
+  <img src="https://img.shields.io/badge/backend-Go%201.27-3fd0c9?style=flat-square&labelColor=10303f" alt="Go backend" />
   <img src="https://img.shields.io/badge/frontend-React%20%2B%20TS%20%2B%20Vite-f4b860?style=flat-square&labelColor=10303f" alt="Frontend" />
   <img src="https://img.shields.io/badge/storage-SQLite%20%2B%20content%20store-ede4d3?style=flat-square&labelColor=10303f" alt="Storage" />
   <img src="https://img.shields.io/badge/license-MIT-ede4d3?style=flat-square&labelColor=10303f" alt="MIT" />
@@ -16,13 +16,17 @@
 
 When the internet is slow, metered or absent, communities lose access to learning materials, local services and each other. AirBridge keeps an independent local layer alive: every node stores content, runs services and exchanges authorized data with nearby nodes — all without depending on external connectivity.
 
+## What changed in v5
+
+The v5.0.0 upgrade fixes strict TypeScript compilation, refreshes the Go and Node toolchains and adds an operational diagnostics screen for live health, database readiness, response timing and offline shell status. A support report can be copied from the screen without exposing credentials.
+
 ## What changed in v4
 
 The v4.0.0 correction fixes two Docker workflow blockers: the frontend image now builds from a checkout without a generated lockfile, and the three-node Compose example resolves the backend build context from `../backend`. CI now emits service state and container logs on failure, and the app, API, and offline cache identify themselves as v4. Existing databases remain compatible; this release introduces no schema migration.
 
 ## What changed in v3
 
-The v2 release shipped modules but failed CI on reproducible dependency files and kept most logic in one file. v3 turns AirBridge into a modular system: a refactored Go backend (auth, storage, network, sync, services, api packages), a **real peer transfer engine** with Ed25519-signed handshakes, a durable sync state machine (PENDING→CONNECTING→TRANSFERRING→VERIFYING→COMPLETED with RETRYING/FAILED/CANCELLED), versioned SQLite migrations that preserve v2 data, a hardened security layer (rate limiting, CORS allow-list, resource-level authorization) and a rebuilt frontend with eight connected screens, theming and offline queueing.
+The v2 release shipped modules but failed CI on reproducible dependency files and kept most logic in one file. v3 turns AirBridge into a modular system: a refactored Go backend (auth, storage, network, sync, services, api packages), a **real peer transfer engine** with Ed25519-signed handshakes, a durable sync state machine (PENDING→CONNECTING→TRANSFERRING→VERIFYING→COMPLETED with RETRYING/FAILED/CANCELLED), versioned SQLite migrations that preserve v2 data, a hardened security layer (rate limiting, CORS allow-list, resource-level authorization) and a rebuilt frontend with nine connected screens, theming and offline queueing.
 
 ![Network flow](assets/network-flow.svg)
 
@@ -49,11 +53,11 @@ Peer communication is application-level: authenticated with per-node Ed25519 ide
 - **Community services:** messages with moderation, priority announcements, service directory and offline ticket queues.
 - **Security:** bcrypt, HttpOnly/SameSite cookies, RBAC (admin/operator/moderator/user/visitor), rate limiting, strict CORS/CSP, peer allow-list with signature verification.
 - **Observability:** `/healthz`, `/readyz`, Prometheus metrics, structured JSON logs, audit trail.
-- **Frontend:** dashboard, nodes, library, sync, messages, announcements, services, queues + login/setup; light & dark themes; PWA shell with safe service worker.
+- **Frontend:** dashboard, nodes, library, sync, messages, announcements, services, queues, diagnostics + login/setup; light & dark themes; PWA shell with safe service worker.
 
 ## Quick start
 
-Requirements: Go 1.22+, Node 20+, or Docker with Compose.
+Requirements: Go 1.27+, Node 24+, or Docker with Compose.
 
 ```bash
 # Full stack (backend + UI through the proxy)
@@ -83,7 +87,7 @@ The GitHub Pages build serves the real React frontend in explicitly labeled demo
 
 ## Documentation
 
-`ARCHITECTURE.md` (modules, data flow), `SECURITY.md` (threat model), `docs/migration-v2-to-v3.md` (upgrading without data loss), `docs/operations.md` (backup/restore, graceful shutdown), `openapi.yaml` (API), `CHANGELOG.md` (full v2→v3 changes), `DELIVERY_REPORT.md` (what is validated vs not).
+`ARCHITECTURE.md` (modules, data flow), `SECURITY.md` (threat model), `docs/migration-v2-to-v3.md` (legacy upgrade path), `docs/upgrade-v4-to-v5.md` (v5 runtime notes), `docs/operations.md` (backup/restore, graceful shutdown), `openapi.yaml` (API), `CHANGELOG.md` (release history), `DELIVERY_REPORT.md` (release contents and validation status).
 
 ## Limitations (honest boundary)
 

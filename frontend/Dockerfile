@@ -1,5 +1,5 @@
 # Multi-stage build for the AirBridge frontend (served by nginx).
-FROM node:20-alpine AS build
+FROM node:24-alpine AS build
 WORKDIR /src
 COPY package.json ./
 RUN npm install --no-audit --no-fund

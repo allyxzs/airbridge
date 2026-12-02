@@ -1,5 +1,5 @@
 # Multi-stage build for the AirBridge Go node.
-FROM golang:1.22-alpine AS build
+FROM golang:1.27-alpine AS build
 WORKDIR /src
 RUN apk add --no-cache build-base
 COPY . .
@@ -7,7 +7,7 @@ RUN go mod tidy
 RUN go mod download
 RUN CGO_ENABLED=1 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/airbridge ./cmd/airbridge
 
-FROM alpine:3.20
+FROM alpine:3.23
 RUN addgroup -S airbridge && adduser -S -G airbridge -H airbridge \
     && apk add --no-cache ca-certificates sqlite-libs wget
 COPY --from=build /out/airbridge /usr/local/bin/airbridge
