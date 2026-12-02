@@ -1,8 +1,8 @@
 # Multi-stage build for the AirBridge frontend (served by nginx).
 FROM node:20-alpine AS build
 WORKDIR /src
-COPY package.json package-lock.json* ./
-RUN if [ -f package-lock.json ]; then npm ci; else npm install; fi
+COPY package.json ./
+RUN npm install --no-audit --no-fund
 COPY . .
 ARG MODE=production
 RUN npm run build -- --mode "$MODE"

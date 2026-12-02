@@ -1,5 +1,19 @@
 # Changelog
 
+## [4.0.0] - 2026-12-02
+
+### Fixed
+
+- Corrected the frontend Docker build to work when the repository has no `package-lock.json`; the previous wildcard `COPY` failed before its conditional install could run.
+- Corrected the three-node Compose build context so the example resolves the shared backend directory from `examples/`.
+- Docker CI now prints Compose service status and container logs when a build or smoke check fails, making the failing step diagnosable from GitHub Actions.
+- Bumped backend, frontend, OpenAPI and offline-shell version metadata to 4.0.0; the service-worker cache namespace changes so clients refresh the updated shell.
+
+### Improved
+
+- Kept the existing v2 database migration path intact; this release adds no schema migration and preserves existing node data.
+- Updated release documentation to distinguish the earlier v3 CI/dependency issues from the v4 Compose correction.
+
 ## [3.0.0] - 2026-11-27
 
 ### Fixed

@@ -3,7 +3,7 @@
 # manually via the UI (node ID + public key + address) when needed.
 services:
   airbridge-a:
-    build: ./backend
+    build: ../backend
     environment: { AIRBRIDGE_NODE_NAME: "airbridge-a", AIRBRIDGE_DATA_DIR: "/data", AIRBRIDGE_HTTP_ADDR: "0.0.0.0:8080" }
     ports: ["8081:8080"]
     volumes: ["node-a:/data"]
@@ -14,14 +14,14 @@ services:
       timeout: 3s
 
   airbridge-b:
-    build: ./backend
+    build: ../backend
     environment: { AIRBRIDGE_NODE_NAME: "airbridge-b", AIRBRIDGE_DATA_DIR: "/data", AIRBRIDGE_HTTP_ADDR: "0.0.0.0:8080" }
     ports: ["8082:8080"]
     volumes: ["node-b:/data"]
     networks: [airnet]
 
   airbridge-c:
-    build: ./backend
+    build: ../backend
     environment: { AIRBRIDGE_NODE_NAME: "airbridge-c", AIRBRIDGE_DATA_DIR: "/data", AIRBRIDGE_HTTP_ADDR: "0.0.0.0:8080" }
     ports: ["8083:8080"]
     volumes: ["node-c:/data"]

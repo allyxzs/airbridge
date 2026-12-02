@@ -1,11 +1,11 @@
-# AirBridge v3.0.0
+# AirBridge v4.0.0
 
 > Community network infrastructure — local knowledge, communication and authorized peer transfer that survives without the internet.
 
 <div align="center">
   <img src="assets/airbridge-mark.svg" width="104" alt="AirBridge logo" /><br /><br />
-  <img src="assets/banner.svg" width="920" alt="AirBridge v3.0.0 banner" /><br /><br />
-  <img src="https://img.shields.io/badge/version-v3.0.0-ff6f59?style=flat-square&labelColor=10303f" alt="Version" />
+  <img src="assets/banner.svg" width="920" alt="AirBridge v4.0.0 banner" /><br /><br />
+  <img src="https://img.shields.io/badge/version-v4.0.0-ff6f59?style=flat-square&labelColor=10303f" alt="Version" />
   <img src="https://img.shields.io/badge/backend-Go%201.22-3fd0c9?style=flat-square&labelColor=10303f" alt="Go backend" />
   <img src="https://img.shields.io/badge/frontend-React%20%2B%20TS%20%2B%20Vite-f4b860?style=flat-square&labelColor=10303f" alt="Frontend" />
   <img src="https://img.shields.io/badge/storage-SQLite%20%2B%20content%20store-ede4d3?style=flat-square&labelColor=10303f" alt="Storage" />
@@ -15,6 +15,10 @@
 ## The problem
 
 When the internet is slow, metered or absent, communities lose access to learning materials, local services and each other. AirBridge keeps an independent local layer alive: every node stores content, runs services and exchanges authorized data with nearby nodes — all without depending on external connectivity.
+
+## What changed in v4
+
+The v4.0.0 correction fixes two Docker workflow blockers: the frontend image now builds from a checkout without a generated lockfile, and the three-node Compose example resolves the backend build context from `../backend`. CI now emits service state and container logs on failure, and the app, API, and offline cache identify themselves as v4. Existing databases remain compatible; this release introduces no schema migration.
 
 ## What changed in v3
 
@@ -89,10 +93,3 @@ Peer exchange is application-level HTTP authenticated with Ed25519 — not libp2
 
 MIT. AirBridge is not an emergency, medical or official weather system. Only distribute content and connectivity the community is authorized to share.
 
-### Temporary security restrictions
-
-Inter-node blob downloads and catalog sharing are temporarily
-disabled pending authentication and authorization improvements.
-
-This release is experimental. Compilation, automated tests
-and full security validation remain pending.

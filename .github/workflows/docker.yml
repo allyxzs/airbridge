@@ -24,7 +24,7 @@ jobs:
             if curl -sf http://localhost:8088/healthz >/dev/null; then echo healthy; exit 0; fi
             sleep 2
           done
-          echo "backend did not become healthy"; docker compose logs; exit 1
+          echo "stack did not become healthy"; docker compose ps; docker compose logs --no-color; exit 1
       - name: API smoke test through the proxy
         run: |
           set -e
@@ -37,6 +37,13 @@ jobs:
           sleep 5
           curl -sf http://localhost:8081/healthz | grep -q '"ok"'
           curl -sf http://localhost:8082/healthz | grep -q '"ok"'
+      - name: Show diagnostics on failure
+        if: failure()
+        run: |
+          docker compose ps || true
+          docker compose logs --no-color || true
+          docker compose -f examples/three-node-compose.yml ps || true
+          docker compose -f examples/three-node-compose.yml logs --no-color || true
       - name: Stop stacks
         if: always()
         run: |
