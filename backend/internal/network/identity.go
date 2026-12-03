@@ -60,7 +60,7 @@ func (id *Identity) Sign(msg []byte) []byte { return ed25519.Sign(id.priv, msg) 
 func (id *Identity) PubKeyHex() string { return id.pubHex }
 
 // Verify checks a signature against a peer public key (hex).
-func Verify(pubHex, msg, sigHex string) bool {
+func Verify(pubHex string, msg []byte, sigHex string) bool {
 	pub, err := hex.DecodeString(pubHex)
 	if err != nil || len(pub) != ed25519.PublicKeySize {
 		return false

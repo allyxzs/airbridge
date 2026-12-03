@@ -1,5 +1,22 @@
 # Changelog
 
+## [8.0.0] - 2026-12-02
+
+### Fixed
+
+- Removed unused imports in auth and storage that failed Go package compilation.
+- Converted the configured storage quota to `int64`, matching the storage API.
+- Changed Ed25519 verification to accept message bytes, fixing both signed peer envelopes and UDP beacon verification.
+- Fixed the setup status handler to use its request context.
+- Passed the response writer to the shared JSON decoder so malformed requests receive a 400 response instead of referencing an undefined variable.
+- Kept the WebSocket hub and heartbeat initialization corrections from v7.
+
+### Improved
+
+- Committed the v8 lockfile metadata and rotated API, demo, OpenAPI, banner and service-worker versions.
+- Expanded the delivery report to map each reported v7 compile failure to its correction.
+
+
 ## [7.0.0] - 2026-12-02
 
 ### Fixed

@@ -40,7 +40,7 @@ func Load() Config {
 		RateBurst:      float64(envInt("AIRBRIDGE_RATE_BURST", 16)),
 		MaxConcurrent:  envInt("AIRBRIDGE_MAX_CONCURRENT_TRANSFERS", 2),
 		MaxAttempts:    envInt("AIRBRIDGE_MAX_ATTEMPTS", 8),
-		StorageQuotaMB: envInt("AIRBRIDGE_STORAGE_QUOTA_MB", 2048),
+		StorageQuotaMB: int64(envInt("AIRBRIDGE_STORAGE_QUOTA_MB", 2048)),
 		SeedPeers:      envList("AIRBRIDGE_SEED_PEERS", ""),
 		BeaconEnabled:  env("AIRBRIDGE_BEACON", "true") == "true",
 		BeaconPort:     envInt("AIRBRIDGE_BEACON_PORT", 5387),

@@ -21,7 +21,7 @@ import (
 )
 
 // Version is the node software version.
-const Version = "7.0.0"
+const Version = "8.0.0"
 
 // Handler builds the full route table with security headers.
 func (s *Server) Handler() http.Handler {
@@ -123,7 +123,7 @@ func (s *Server) metrics(w http.ResponseWriter, _ *http.Request) {
 
 // --- auth handlers ---
 
-func (s *Server) setupStatus(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) setupStatus(w http.ResponseWriter, r *http.Request) {
 	needed, err := s.Auth.SetupStatus(r.Context())
 	if err != nil {
 		writeErr(w, 500, "database unavailable")
@@ -134,7 +134,7 @@ func (s *Server) setupStatus(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Server) setup(w http.ResponseWriter, r *http.Request) {
 	var in struct{ Username, Password string }
-	if !decode(r, &in) {
+	if !decode(w, r, &in) {
 		return
 	}
 	u, err := s.Auth.Setup(r.Context(), in.Username, in.Password)
@@ -152,7 +152,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct{ Username, Password string }
-	if !decode(r, &in) {
+	if !decode(w, r, &in) {
 		return
 	}
 	token, u, err := s.Auth.Login(r.Context(), in.Username, in.Password)
@@ -189,7 +189,7 @@ func (s *Server) listNodes(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) addNode(w http.ResponseWriter, r *http.Request) {
 	var in struct{ ID, Name, Address, PubKey string }
-	if !decode(r, &in) || in.Name == "" || in.Address == "" || len(in.PubKey) != 64 || len(in.ID) != 32 {
+	if !decode(w, r, &in) || in.Name == "" || in.Address == "" || len(in.PubKey) != 64 || len(in.ID) != 32 {
 		writeErr(w, 400, "id (32 hex), name, address and pubkey (64 hex) are required")
 		return
 	}
@@ -203,7 +203,7 @@ func (s *Server) addNode(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) approveNode(w http.ResponseWriter, r *http.Request) {
 	var in struct{ ID string }
-	if !decode(r, &in) || in.ID == "" {
+	if !decode(w, r, &in) || in.ID == "" {
 		writeErr(w, 400, "id is required")
 		return
 	}
@@ -285,7 +285,7 @@ func (s *Server) libraryList(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) libraryAdd(w http.ResponseWriter, r *http.Request) {
 	var in struct{ Title, BlobSHA256, Description, Category, Tags, Visibility string }
-	if !decode(r, &in) || in.Title == "" || len(in.BlobSHA256) != 64 {
+	if !decode(w, r, &in) || in.Title == "" || len(in.BlobSHA256) != 64 {
 		writeErr(w, 400, "title and 64-char blob sha256 are required")
 		return
 	}
@@ -340,7 +340,7 @@ func (s *Server) syncEnqueue(w http.ResponseWriter, r *http.Request) {
 		Payload  json.RawMessage `json:"payload"`
 		Priority int             `json:"priority"`
 	}
-	if !decode(r, &in) || in.Kind == "" {
+	if !decode(w, r, &in) || in.Kind == "" {
 		writeErr(w, 400, "kind and payload are required")
 		return
 	}
@@ -402,7 +402,7 @@ func (s *Server) messagesList(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) messagePost(w http.ResponseWriter, r *http.Request) {
 	var in struct{ Channel, Body string }
-	if !decode(r, &in) {
+	if !decode(w, r, &in) {
 		return
 	}
 	m, err := services.PostMessage(r.Context(), s.DB, in.Channel, auth.From(r).Username, in.Body)
@@ -416,7 +416,7 @@ func (s *Server) messagePost(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) messageHide(w http.ResponseWriter, r *http.Request) {
 	var in struct{ Hidden bool }
-	if !decode(r, &in) {
+	if !decode(w, r, &in) {
 		return
 	}
 	if err := services.SetMessageHidden(r.Context(), s.DB, r.PathValue("id"), in.Hidden); err != nil {
@@ -438,7 +438,7 @@ func (s *Server) announcementsList(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) announcementPost(w http.ResponseWriter, r *http.Request) {
 	var in services.Announcement
-	if !decode(r, &in) {
+	if !decode(w, r, &in) {
 		return
 	}
 	in.CreatedBy = auth.From(r).Username
@@ -462,7 +462,7 @@ func (s *Server) servicesList(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) serviceAdd(w http.ResponseWriter, r *http.Request) {
 	var in services.DirectoryEntry
-	if !decode(r, &in) {
+	if !decode(w, r, &in) {
 		return
 	}
 	in.NodeID = s.Peers.Self().ID
@@ -485,7 +485,7 @@ func (s *Server) queuesList(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) queueCreate(w http.ResponseWriter, r *http.Request) {
 	var in struct{ Name string }
-	if !decode(r, &in) {
+	if !decode(w, r, &in) {
 		return
 	}
 	q, err := services.CreateQueue(r.Context(), s.DB, in.Name)
@@ -554,7 +554,7 @@ func (s *Server) peerHello(w http.ResponseWriter, r *http.Request) {
 	}
 	defer s.Peers.ReleaseInbound()
 	var in network.HelloRequest
-	if !decode(r, &in) {
+	if !decode(w, r, &in) {
 		return
 	}
 	// The peer must be registered and approved; the envelope pubkey must match.
@@ -609,7 +609,7 @@ func (s *Server) peerBlob(w http.ResponseWriter, r *http.Request) {
 
 // --- helpers ---
 
-func decode(r *http.Request, v any) bool {
+func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	defer r.Body.Close()
 	dec := json.NewDecoder(io.LimitReader(r.Body, 1<<20))
 	if dec.Decode(v) != nil {

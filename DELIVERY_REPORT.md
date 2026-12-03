@@ -1,17 +1,20 @@
-# AirBridge v7.0.0 — delivery report
+# AirBridge v8.0.0 — delivery report
 
 ## Corrections included
 
-- Fixed the frontend TS1005 parser error that prevented all frontend builds.
-- Fixed backend timestamp references, the library owner cache call, and heartbeat client wiring.
-- Added the missing WebSocket hub and hardened connection handling with origin checks, serialized writes, ping/pong keepalive and timeouts.
-- Added `frontend/package-lock.json` and changed automated/frontend container installs to `npm ci`.
-- Updated API, demo, service-worker, package, banner and README metadata to v7.0.0.
+- Removed the unused `strings` import from auth and `fmt` import from storage.
+- Converted `AIRBRIDGE_STORAGE_QUOTA_MB` from `int` to the configured `int64` field.
+- Corrected Ed25519 verification APIs to receive message bytes for both peer envelopes and signed LAN beacons.
+- Fixed the setup-status handler's request context and corrected the JSON decoder's missing response writer. All decoder call sites now pass the response writer and malformed JSON returns HTTP 400.
+- Preserved v7's frontend parser, WebSocket hub, sync clock, owner-cache and heartbeat wiring fixes.
+- Updated release metadata to v8.0.0 and rotated the offline shell cache namespace.
 
-## Validation performed
+## Validation status
 
+- The reported Go compiler errors were mapped directly to source changes.
+- Go sources were normalized with a Go formatter implementation and checked for formatter stability.
+- `npm ci --no-audit --no-fund` — passed.
 - `npm run typecheck` — passed.
 - `npm run build` — passed.
 - `npm run build:demo` — passed.
-
-Backend Go compilation, race tests, Docker/Compose builds, GitHub Pages deployment and govulncheck could not be executed in this workspace because the Go and Docker executables are unavailable here. Dedicated GitHub Actions jobs remain configured to run those checks. The Go-related fixes were reviewed against the reported failing symbols, but those remote checks still need to complete before calling them validated.
+- Go, Docker/Compose, GitHub Pages deployment, and govulncheck could not be executed in the available workspace; the configured GitHub Actions remain the required CI validation for those jobs.

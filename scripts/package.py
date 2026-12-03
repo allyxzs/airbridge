@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Create AirBridge-v7.0.0.zip (project files at archive root, hidden files
+"""Create AirBridge-v8.0.0.zip (project files at archive root, hidden files
 included) using only the Python standard library."""
 from pathlib import Path
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT.parent / "AirBridge-v7.0.0.zip"
+OUT = ROOT.parent / "AirBridge-v8.0.0.zip"
 EXCLUDED_DIRS = {".git", "node_modules", "dist", "data", "test-results", "playwright-report", "__pycache__"}
 EXCLUDED_FILES = {".env", ".DS_Store", "coverage.txt"}
 
