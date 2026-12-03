@@ -240,6 +240,9 @@ func (s *Store) Verify(limit int) ([]string, error) {
 
 // RemoveOrphans deletes files in the store root with no database record.
 func (s *Store) RemoveOrphans() (int, error) {
+	if err := os.MkdirAll(s.root, 0o700); err != nil {
+		return 0, err
+	}
 	removed := 0
 	err := filepath.WalkDir(s.root, func(p string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() {

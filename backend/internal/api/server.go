@@ -21,7 +21,7 @@ import (
 )
 
 // Version is the node software version.
-const Version = "8.0.0"
+const Version = "9.0.0"
 
 // Handler builds the full route table with security headers.
 func (s *Server) Handler() http.Handler {

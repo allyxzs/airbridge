@@ -272,25 +272,30 @@ func TestMessagesAndAnnouncementsFlow(t *testing.T) {
 func TestQueuesIssueAndCall(t *testing.T) {
 	s := testServer(t)
 	cookie := setupAndLogin(t, s)
+	handler := s.Handler()
 	qBody, _ := json.Marshal(map[string]string{"name": "Clinic"})
 	qRec := httptest.NewRecorder()
 	qReq := httptest.NewRequest("POST", "/api/v1/queues", bytes.NewReader(qBody))
 	qReq.AddCookie(cookie)
-	s.queueCreate(qRec, qReq)
+	handler.ServeHTTP(qRec, qReq)
 	if qRec.Code != http.StatusCreated {
 		t.Fatalf("queue create: %d %s", qRec.Code, qRec.Body.String())
 	}
-	var q struct{ ID string }
+	var q struct {
+		ID string `json:"id"`
+	}
 	_ = json.Unmarshal(qRec.Body.Bytes(), &q)
 
 	t1Rec := httptest.NewRecorder()
 	t1Req := httptest.NewRequest("POST", "/api/v1/queues/"+q.ID+"/tickets", nil)
 	t1Req.AddCookie(cookie)
-	s.ticketIssue(t1Rec, t1Req)
+	handler.ServeHTTP(t1Rec, t1Req)
 	if t1Rec.Code != http.StatusCreated {
 		t.Fatalf("ticket: %d %s", t1Rec.Code, t1Rec.Body.String())
 	}
-	var t1 struct{ Number int }
+	var t1 struct {
+		Number int `json:"number"`
+	}
 	_ = json.Unmarshal(t1Rec.Body.Bytes(), &t1)
 	if t1.Number != 1 {
 		t.Fatalf("first ticket number = %d", t1.Number)
@@ -298,7 +303,7 @@ func TestQueuesIssueAndCall(t *testing.T) {
 	callRec := httptest.NewRecorder()
 	callReq := httptest.NewRequest("POST", "/api/v1/queues/"+q.ID+"/call", nil)
 	callReq.AddCookie(cookie)
-	s.ticketCall(callRec, callReq)
+	handler.ServeHTTP(callRec, callReq)
 	if callRec.Code != http.StatusOK || !strings.Contains(callRec.Body.String(), `"called"`) {
 		t.Fatalf("call: %d %s", callRec.Code, callRec.Body.String())
 	}

@@ -1,5 +1,19 @@
 # Changelog
 
+## [9.0.0] - 2026-12-03
+
+### Fixed
+
+- Reworked `TestQueuesIssueAndCall` to send requests through the authenticated HTTP router, preserving path parameters and user context and eliminating the empty queue ID foreign-key failure.
+- Corrected the storage quota eviction fixture so an unprotected LRU entry can actually be evicted while the protected entry and incoming blob fit within 1 MiB.
+- Made orphan cleanup create the blob directory when it does not yet exist; the orphan test also initializes its fixture directory.
+- Replaced Gorilla WebSocket v1.5.3 with the upstream fixed commit version `v1.5.4-0.20240701034025-d67f41855da4`, addressing GO-2026-6278.
+
+### Improved
+
+- Updated release, API, demo, service-worker and package metadata to v9.0.0.
+
+
 ## [8.0.0] - 2026-12-02
 
 ### Fixed

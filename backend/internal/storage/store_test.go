@@ -4,7 +4,6 @@ package storage
 
 import (
 	"bytes"
-	"database/sql"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -64,8 +63,9 @@ func TestPutRejectsOversize(t *testing.T) {
 
 func TestQuotaEvictsLRUButKeepsProtected(t *testing.T) {
 	s := testStore(t, 1) // 1MB quota
-	keep := bytes.Repeat([]byte("K"), 600*1024)
-	drop := bytes.Repeat([]byte("D"), 500*1024)
+	keep := bytes.Repeat([]byte("K"), 400*1024)
+	old := bytes.Repeat([]byte("O"), 300*1024)
+	incoming := bytes.Repeat([]byte("D"), 500*1024)
 	bKeep, err := s.Put(bytes.NewReader(keep), "application/octet-stream")
 	if err != nil {
 		t.Fatal(err)
@@ -73,11 +73,18 @@ func TestQuotaEvictsLRUButKeepsProtected(t *testing.T) {
 	if err := s.SetProtection(bKeep.SHA256, true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Put(bytes.NewReader(drop), "application/octet-stream"); err != nil {
-		t.Fatalf("second put should fit after eviction, got %v", err)
+	bOld, err := s.Put(bytes.NewReader(old), "application/octet-stream")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Put(bytes.NewReader(incoming), "application/octet-stream"); err != nil {
+		t.Fatalf("put should fit after evicting the unprotected blob, got %v", err)
 	}
 	if _, err := s.Get(bKeep.SHA256); err != nil {
 		t.Fatal("protected blob was evicted")
+	}
+	if _, err := s.Get(bOld.SHA256); err != ErrNotFound {
+		t.Fatalf("unprotected LRU blob should have been evicted, got %v", err)
 	}
 }
 
@@ -103,6 +110,9 @@ func TestDeleteRefusesProtected(t *testing.T) {
 
 func TestRemoveOrphansCleansUntrackedFiles(t *testing.T) {
 	s := testStore(t, 10)
+	if err := os.MkdirAll(s.root, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(s.root, "deadbeef"+strings.Repeat("0", 56)), []byte("orphan"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -120,5 +130,4 @@ func TestOpenPathRejectsUnknownHash(t *testing.T) {
 	if _, _, _, err := s.OpenPath(strings.Repeat("a", 64)); err == nil {
 		t.Fatal("unknown hash must not open")
 	}
-	var _ = sql.ErrNoRows
 }

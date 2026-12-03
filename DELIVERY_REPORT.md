@@ -1,20 +1,15 @@
-# AirBridge v8.0.0 — delivery report
+# AirBridge v9.0.0 — delivery report
 
 ## Corrections included
 
-- Removed the unused `strings` import from auth and `fmt` import from storage.
-- Converted `AIRBRIDGE_STORAGE_QUOTA_MB` from `int` to the configured `int64` field.
-- Corrected Ed25519 verification APIs to receive message bytes for both peer envelopes and signed LAN beacons.
-- Fixed the setup-status handler's request context and corrected the JSON decoder's missing response writer. All decoder call sites now pass the response writer and malformed JSON returns HTTP 400.
-- Preserved v7's frontend parser, WebSocket hub, sync clock, owner-cache and heartbeat wiring fixes.
-- Updated release metadata to v8.0.0 and rotated the offline shell cache namespace.
+- Queue integration test requests now pass through `Server.Handler()`, so route IDs and authenticated user context are populated as they are in production.
+- The quota eviction test uses realistic sizes and checks both protected retention and eviction of the unprotected item.
+- `RemoveOrphans` creates the blob root on first use, and the test prepares the fixture path.
+- Gorilla WebSocket is pinned to the upstream version identified as fixed for GO-2026-6278.
+- Updated release metadata, README, changelog, upgrade notes and service-worker namespace to v9.0.0.
 
 ## Validation status
 
-- The reported Go compiler errors were mapped directly to source changes.
-- Go sources were normalized with a Go formatter implementation and checked for formatter stability.
-- `npm ci --no-audit --no-fund` — passed.
-- `npm run typecheck` — passed.
-- `npm run build` — passed.
-- `npm run build:demo` — passed.
-- Go, Docker/Compose, GitHub Pages deployment, and govulncheck could not be executed in the available workspace; the configured GitHub Actions remain the required CI validation for those jobs.
+- The failure scenarios from the supplied CI screenshots were traced to the test fixtures, filesystem initialization and vulnerable dependency version.
+- The frontend checks are unchanged from v8; Go tests and govulncheck could not be run in this workspace because the Go toolchain is unavailable. Run the backend workflow to confirm those checks in GitHub Actions.
+- Docker build was not executed locally; its backend compile step depends on the corrected Go source and dependency pin.
