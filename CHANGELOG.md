@@ -1,5 +1,21 @@
 # Changelog
 
+## [9.5.0] - 2026-12-03
+
+### Fixed
+
+- Converted API tests to exercise `Server.Handler()` for setup, login, authenticated routes, route parameters and peer endpoints, eliminating false 400/401/409 failures caused by bypassing middleware and ServeMux.
+- Added the `setup_required` JSON tag to the setup-status test expectation.
+- Added explicit JSON tags for library and message request fields, including `blob_sha256`.
+- Mapped `http.MaxBytesError` to HTTP 413 so oversized uploads no longer return 500.
+- Prevented malformed request bodies from producing duplicate JSON error responses.
+
+### Improved
+
+- Updated v9.5 release metadata and service-worker cache namespace.
+- Updated README with a release summary and upgrade notes for v9.5.
+
+
 ## [9.0.0] - 2026-12-03
 
 ### Fixed

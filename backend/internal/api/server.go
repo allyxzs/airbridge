@@ -21,7 +21,7 @@ import (
 )
 
 // Version is the node software version.
-const Version = "9.0.0"
+const Version = "9.5.0"
 
 // Handler builds the full route table with security headers.
 func (s *Server) Handler() http.Handler {
@@ -189,7 +189,10 @@ func (s *Server) listNodes(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) addNode(w http.ResponseWriter, r *http.Request) {
 	var in struct{ ID, Name, Address, PubKey string }
-	if !decode(w, r, &in) || in.Name == "" || in.Address == "" || len(in.PubKey) != 64 || len(in.ID) != 32 {
+	if !decode(w, r, &in) {
+		return
+	}
+	if in.Name == "" || in.Address == "" || len(in.PubKey) != 64 || len(in.ID) != 32 {
 		writeErr(w, 400, "id (32 hex), name, address and pubkey (64 hex) are required")
 		return
 	}
@@ -203,7 +206,10 @@ func (s *Server) addNode(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) approveNode(w http.ResponseWriter, r *http.Request) {
 	var in struct{ ID string }
-	if !decode(w, r, &in) || in.ID == "" {
+	if !decode(w, r, &in) {
+		return
+	}
+	if in.ID == "" {
 		writeErr(w, 400, "id is required")
 		return
 	}
@@ -221,7 +227,8 @@ func (s *Server) uploadBlob(w http.ResponseWriter, r *http.Request) {
 	blob, err := s.Store.Put(r.Body, r.Header.Get("Content-Type"))
 	if err != nil {
 		status := 500
-		if errors.Is(err, storage.ErrTooLarge) {
+		var maxBytesErr *http.MaxBytesError
+		if errors.Is(err, storage.ErrTooLarge) || errors.As(err, &maxBytesErr) {
 			status = 413
 		} else if errors.Is(err, storage.ErrQuotaFull) {
 			status = 507
@@ -284,8 +291,18 @@ func (s *Server) libraryList(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) libraryAdd(w http.ResponseWriter, r *http.Request) {
-	var in struct{ Title, BlobSHA256, Description, Category, Tags, Visibility string }
-	if !decode(w, r, &in) || in.Title == "" || len(in.BlobSHA256) != 64 {
+	var in struct {
+		Title       string `json:"title"`
+		BlobSHA256  string `json:"blob_sha256"`
+		Description string `json:"description"`
+		Category    string `json:"category"`
+		Tags        string `json:"tags"`
+		Visibility  string `json:"visibility"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if in.Title == "" || len(in.BlobSHA256) != 64 {
 		writeErr(w, 400, "title and 64-char blob sha256 are required")
 		return
 	}
@@ -340,7 +357,10 @@ func (s *Server) syncEnqueue(w http.ResponseWriter, r *http.Request) {
 		Payload  json.RawMessage `json:"payload"`
 		Priority int             `json:"priority"`
 	}
-	if !decode(w, r, &in) || in.Kind == "" {
+	if !decode(w, r, &in) {
+		return
+	}
+	if in.Kind == "" {
 		writeErr(w, 400, "kind and payload are required")
 		return
 	}
@@ -401,7 +421,10 @@ func (s *Server) messagesList(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) messagePost(w http.ResponseWriter, r *http.Request) {
-	var in struct{ Channel, Body string }
+	var in struct {
+		Channel string `json:"channel"`
+		Body    string `json:"body"`
+	}
 	if !decode(w, r, &in) {
 		return
 	}

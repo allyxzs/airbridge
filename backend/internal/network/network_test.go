@@ -25,7 +25,7 @@ func testManager(t *testing.T) *Manager {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return NewManager(db, id, "9.0.0", 8)
+	return NewManager(db, id, "9.5.0", 8)
 }
 
 func TestIdentityPersistsAcrossLoads(t *testing.T) {

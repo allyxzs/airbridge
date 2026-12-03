@@ -1,5 +1,4 @@
 // Storage tests: deduplication, integrity, quota/LRU, protection and orphans.
-// Authored without command execution; run with `go test ./internal/storage/...`.
 package storage
 
 import (

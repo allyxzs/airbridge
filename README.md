@@ -1,11 +1,11 @@
-# AirBridge v9.0.0
+# AirBridge v9.5.0
 
 > Community network infrastructure — local knowledge, communication and authorized peer transfer that survives without the internet.
 
 <div align="center">
   <img src="assets/airbridge-mark.svg" width="104" alt="AirBridge logo" /><br /><br />
-  <img src="assets/banner.svg" width="920" alt="AirBridge v9.0.0 banner" /><br /><br />
-  <img src="https://img.shields.io/badge/version-v9.0.0-ff6f59?style=flat-square&labelColor=10303f" alt="Version" />
+  <img src="assets/banner.svg" width="920" alt="AirBridge v9.5.0 banner" /><br /><br />
+  <img src="https://img.shields.io/badge/version-v9.5.0-ff6f59?style=flat-square&labelColor=10303f" alt="Version" />
   <img src="https://img.shields.io/badge/backend-Go%201.27-3fd0c9?style=flat-square&labelColor=10303f" alt="Go backend" />
   <img src="https://img.shields.io/badge/frontend-React%20%2B%20TS%20%2B%20Vite-f4b860?style=flat-square&labelColor=10303f" alt="Frontend" />
   <img src="https://img.shields.io/badge/storage-SQLite%20%2B%20content%20store-ede4d3?style=flat-square&labelColor=10303f" alt="Storage" />
@@ -15,6 +15,10 @@
 ## The problem
 
 When the internet is slow, metered or absent, communities lose access to learning materials, local services and each other. AirBridge keeps an independent local layer alive: every node stores content, runs services and exchanges authorized data with nearby nodes — all without depending on external connectivity.
+
+## What changed in v9.5
+
+Version 9.5.0 fixes the remaining backend test failures reported after v9. Authenticated API tests now use the router so session context and path parameters are populated. Setup status tests decode the documented `setup_required` field, library and message request structs declare explicit JSON names, malformed JSON produces one structured error response, and oversized request bodies map to HTTP 413. The service worker cache namespace is refreshed for this release.
 
 ## What changed in v9
 

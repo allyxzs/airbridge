@@ -1,15 +1,17 @@
-# AirBridge v9.0.0 — delivery report
+# AirBridge v9.5.0 — delivery report
 
 ## Corrections included
 
-- Queue integration test requests now pass through `Server.Handler()`, so route IDs and authenticated user context are populated as they are in production.
-- The quota eviction test uses realistic sizes and checks both protected retention and eviction of the unprotected item.
-- `RemoveOrphans` creates the blob root on first use, and the test prepares the fixture path.
-- Gorilla WebSocket is pinned to the upstream version identified as fixed for GO-2026-6278.
-- Updated release metadata, README, changelog, upgrade notes and service-worker namespace to v9.0.0.
+- API integration tests now traverse the real router for authentication, route variables and middleware behavior.
+- Fixed the setup-status test's JSON field mapping.
+- Added explicit JSON tags to library and message request models.
+- Uploads exceeding `http.MaxBytesReader` limits now return HTTP 413. Malformed JSON returns one structured error response.
+- Updated package, API, demo, OpenAPI and service-worker metadata to v9.5.0; refreshed README and upgrade notes.
 
 ## Validation status
 
-- The failure scenarios from the supplied CI screenshots were traced to the test fixtures, filesystem initialization and vulnerable dependency version.
-- The frontend checks are unchanged from v8; Go tests and govulncheck could not be run in this workspace because the Go toolchain is unavailable. Run the backend workflow to confirm those checks in GitHub Actions.
-- Docker build was not executed locally; its backend compile step depends on the corrected Go source and dependency pin.
+- `npm ci --no-audit --no-fund` — passed.
+- `npm run typecheck` — passed.
+- `npm run build` — passed.
+- `npm run build:demo` — passed.
+- Backend tests and Docker were not run in this workspace because the Go and Docker executables are unavailable here. Run the backend and Docker GitHub Actions before treating the Go suite as green.

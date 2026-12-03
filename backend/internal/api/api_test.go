@@ -1,6 +1,5 @@
 // Integration tests: full request path through security headers, auth,
 // upload/download authorization, dedup and sync queue durability.
-// Authored without command execution in this environment; run with `go test ./...`.
 package api
 
 import (
@@ -52,13 +51,14 @@ func testServer(t *testing.T) *Server {
 func setupAndLogin(t *testing.T, s *Server) *http.Cookie {
 	t.Helper()
 	body, _ := json.Marshal(map[string]string{"username": "steward", "password": "harbour-lantern-77"})
+	handler := s.Handler()
 	rec := httptest.NewRecorder()
-	s.setup(rec, httptest.NewRequest("POST", "/api/v1/auth/setup", bytes.NewReader(body)))
+	handler.ServeHTTP(rec, httptest.NewRequest("POST", "/api/v1/auth/setup", bytes.NewReader(body)))
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("setup: %d %s", rec.Code, rec.Body.String())
 	}
 	rec2 := httptest.NewRecorder()
-	s.login(rec2, httptest.NewRequest("POST", "/api/v1/auth/login", bytes.NewReader(body)))
+	handler.ServeHTTP(rec2, httptest.NewRequest("POST", "/api/v1/auth/login", bytes.NewReader(body)))
 	if rec2.Code != http.StatusOK {
 		t.Fatalf("login: %d %s", rec2.Code, rec2.Body.String())
 	}
@@ -74,11 +74,28 @@ func setupAndLogin(t *testing.T, s *Server) *http.Cookie {
 func TestSetupStatusEndpoint(t *testing.T) {
 	s := testServer(t)
 	rec := httptest.NewRecorder()
-	s.setupStatus(rec, httptest.NewRequest("GET", "/api/v1/auth/status", nil))
-	var out struct{ SetupRequired bool }
+	s.Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/api/v1/auth/status", nil))
+	var out struct {
+		SetupRequired bool `json:"setup_required"`
+	}
 	_ = json.Unmarshal(rec.Body.Bytes(), &out)
 	if !out.SetupRequired {
 		t.Fatal("fresh node should require setup")
+	}
+}
+
+func TestMalformedLibraryJSONReturnsSingleError(t *testing.T) {
+	s := testServer(t)
+	cookie := setupAndLogin(t, s)
+	req := httptest.NewRequest("POST", "/api/v1/library", strings.NewReader("{"))
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("malformed JSON got %d, want 400", rec.Code)
+	}
+	if strings.Count(rec.Body.String(), `"error"`) != 1 {
+		t.Fatalf("expected one JSON error response, got %q", rec.Body.String())
 	}
 }
 
@@ -90,7 +107,7 @@ func TestUploadDownloadRoundTripWithAuth(t *testing.T) {
 	req := httptest.NewRequest("POST", "/api/v1/blobs", bytes.NewReader(payload))
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
-	s.uploadBlob(rec, req)
+	s.Handler().ServeHTTP(rec, req)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("upload: %d %s", rec.Code, rec.Body.String())
 	}
@@ -104,7 +121,7 @@ func TestUploadDownloadRoundTripWithAuth(t *testing.T) {
 	dl := httptest.NewRecorder()
 	dreq := httptest.NewRequest("GET", "/api/v1/blobs/"+up.SHA256, nil)
 	dreq.AddCookie(cookie)
-	s.downloadBlob(dl, dreq)
+	s.Handler().ServeHTTP(dl, dreq)
 	if dl.Code != http.StatusOK || !bytes.Equal(dl.Body.Bytes(), payload) {
 		t.Fatalf("download: %d", dl.Code)
 	}
@@ -116,22 +133,16 @@ func TestDownloadRequiresAuthentication(t *testing.T) {
 	req := httptest.NewRequest("POST", "/api/v1/blobs", bytes.NewReader([]byte("secret-ish but authorized")))
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
-	s.uploadBlob(rec, req)
+	s.Handler().ServeHTTP(rec, req)
 	var up struct{ SHA256 string }
 	_ = json.Unmarshal(rec.Body.Bytes(), &up)
 
-	// Anonymous download must be rejected.
+	// Anonymous download must be rejected by the authenticated route before
+	// the blob handler validates its path parameter.
 	dl := httptest.NewRecorder()
-	s.downloadBlob(dl, httptest.NewRequest("GET", "/api/v1/blobs/"+up.SHA256, nil))
-	if dl.Code != http.StatusUnauthorized && dl.Code != http.StatusNotFound {
+	s.Handler().ServeHTTP(dl, httptest.NewRequest("GET", "/api/v1/blobs/"+up.SHA256, nil))
+	if dl.Code != http.StatusUnauthorized {
 		t.Fatalf("anonymous download got %d, want 401", dl.Code)
-	}
-	// Handler-level check: the route table wraps download in auth middleware.
-	handler := s.Handler()
-	dl2 := httptest.NewRecorder()
-	handler.ServeHTTP(dl2, httptest.NewRequest("GET", "/api/v1/blobs/"+up.SHA256, nil))
-	if dl2.Code != http.StatusUnauthorized {
-		t.Fatalf("route-level anonymous download got %d, want 401", dl2.Code)
 	}
 }
 
@@ -143,7 +154,7 @@ func TestUploadDeduplicates(t *testing.T) {
 		req := httptest.NewRequest("POST", "/api/v1/blobs", bytes.NewReader(payload))
 		req.AddCookie(cookie)
 		rec := httptest.NewRecorder()
-		s.uploadBlob(rec, req)
+		s.Handler().ServeHTTP(rec, req)
 		if rec.Code != http.StatusCreated {
 			t.Fatalf("upload %d: %d", i, rec.Code)
 		}
@@ -163,8 +174,8 @@ func TestUploadSizeLimitEnforced(t *testing.T) {
 	req := httptest.NewRequest("POST", "/api/v1/blobs", bytes.NewReader(make([]byte, 2<<20))) // 2MB > 1MB limit
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
-	s.uploadBlob(rec, req)
-	if rec.Code != http.StatusRequestEntityTooLarge && rec.Code != http.StatusBadRequest {
+	s.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("oversize upload got %d, want 413", rec.Code)
 	}
 }
@@ -176,7 +187,7 @@ func TestLibraryPrivateVisibilityEnforced(t *testing.T) {
 	req := httptest.NewRequest("POST", "/api/v1/blobs", bytes.NewReader([]byte("private material")))
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
-	s.uploadBlob(rec, req)
+	s.Handler().ServeHTTP(rec, req)
 	var up struct{ SHA256 string }
 	_ = json.Unmarshal(rec.Body.Bytes(), &up)
 	// Register as private.
@@ -184,7 +195,8 @@ func TestLibraryPrivateVisibilityEnforced(t *testing.T) {
 	addRec := httptest.NewRecorder()
 	addReq := httptest.NewRequest("POST", "/api/v1/library", bytes.NewReader(body))
 	addReq.AddCookie(cookie)
-	s.libraryAdd(addRec, addReq)
+	handler := s.Handler()
+	handler.ServeHTTP(addRec, addReq)
 	if addRec.Code != http.StatusCreated {
 		t.Fatalf("library add: %d %s", addRec.Code, addRec.Body.String())
 	}
@@ -193,7 +205,7 @@ func TestLibraryPrivateVisibilityEnforced(t *testing.T) {
 	listRec := httptest.NewRecorder()
 	listReq := httptest.NewRequest("GET", "/api/v1/library", nil)
 	listReq.AddCookie(cookie)
-	s.libraryList(listRec, listReq)
+	handler.ServeHTTP(listRec, listReq)
 	if !strings.Contains(listRec.Body.String(), "Private notes") {
 		t.Fatal("owner cannot see own private item")
 	}
@@ -201,11 +213,13 @@ func TestLibraryPrivateVisibilityEnforced(t *testing.T) {
 
 func TestSyncQueueEnqueueAndCancel(t *testing.T) {
 	s := testServer(t)
-	setupAndLogin(t, s)
+	cookie := setupAndLogin(t, s)
+	handler := s.Handler()
 	body, _ := json.Marshal(map[string]any{"kind": "note", "payload": map[string]string{"x": "1"}, "priority": 0})
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", "/api/v1/sync", bytes.NewReader(body))
-	s.syncEnqueue(rec, req)
+	req.AddCookie(cookie)
+	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusAccepted {
 		t.Fatalf("enqueue: %d %s", rec.Code, rec.Body.String())
 	}
@@ -213,7 +227,9 @@ func TestSyncQueueEnqueueAndCancel(t *testing.T) {
 	_ = json.Unmarshal(rec.Body.Bytes(), &out)
 
 	cancelRec := httptest.NewRecorder()
-	s.syncCancel(cancelRec, httptest.NewRequest("POST", "/api/v1/sync/"+out.ID+"/cancel", nil))
+	cancelReq := httptest.NewRequest("POST", "/api/v1/sync/"+out.ID+"/cancel", nil)
+	cancelReq.AddCookie(cookie)
+	handler.ServeHTTP(cancelRec, cancelReq)
 	if cancelRec.Code != http.StatusOK {
 		t.Fatalf("cancel: %d", cancelRec.Code)
 	}
@@ -231,10 +247,12 @@ func TestSyncQueueEnqueueAndCancel(t *testing.T) {
 
 func TestFetchValidationRejectsBadHash(t *testing.T) {
 	s := testServer(t)
-	setupAndLogin(t, s)
+	cookie := setupAndLogin(t, s)
 	body, _ := json.Marshal(map[string]any{"kind": "fetch", "payload": map[string]string{"peer_id": "x", "sha256": "nothex"}, "priority": 0})
 	rec := httptest.NewRecorder()
-	s.syncEnqueue(rec, httptest.NewRequest("POST", "/api/v1/sync", bytes.NewReader(body)))
+	req := httptest.NewRequest("POST", "/api/v1/sync", bytes.NewReader(body))
+	req.AddCookie(cookie)
+	s.Handler().ServeHTTP(rec, req)
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("bad fetch got %d, want 400", rec.Code)
 	}
@@ -247,14 +265,15 @@ func TestMessagesAndAnnouncementsFlow(t *testing.T) {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", "/api/v1/messages", bytes.NewReader(body))
 	req.AddCookie(cookie)
-	s.messagePost(rec, req)
+	handler := s.Handler()
+	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("post message: %d %s", rec.Code, rec.Body.String())
 	}
 	listRec := httptest.NewRecorder()
 	listReq := httptest.NewRequest("GET", "/api/v1/messages/general", nil)
 	listReq.AddCookie(cookie)
-	s.messagesList(listRec, listReq)
+	handler.ServeHTTP(listRec, listReq)
 	if !strings.Contains(listRec.Body.String(), "Hello neighbours") {
 		t.Fatal("message not listed")
 	}
@@ -263,7 +282,7 @@ func TestMessagesAndAnnouncementsFlow(t *testing.T) {
 	annRec := httptest.NewRecorder()
 	annReq := httptest.NewRequest("POST", "/api/v1/announcements", bytes.NewReader(annBody))
 	annReq.AddCookie(cookie)
-	s.announcementPost(annRec, annReq)
+	handler.ServeHTTP(annRec, annReq)
 	if annRec.Code != http.StatusCreated {
 		t.Fatalf("announcement: %d %s", annRec.Code, annRec.Body.String())
 	}
@@ -312,12 +331,12 @@ func TestQueuesIssueAndCall(t *testing.T) {
 func TestHealthAndMetrics(t *testing.T) {
 	s := testServer(t)
 	hRec := httptest.NewRecorder()
-	s.health(hRec, httptest.NewRequest("GET", "/healthz", nil))
+	s.Handler().ServeHTTP(hRec, httptest.NewRequest("GET", "/healthz", nil))
 	if hRec.Code != 200 || !strings.Contains(hRec.Body.String(), `"ok"`) {
 		t.Fatalf("health: %d", hRec.Code)
 	}
 	mRec := httptest.NewRecorder()
-	s.metrics(mRec, httptest.NewRequest("GET", "/metrics", nil))
+	s.Handler().ServeHTTP(mRec, httptest.NewRequest("GET", "/metrics", nil))
 	if !strings.Contains(mRec.Body.String(), "airbridge_nodes_online") {
 		t.Fatal("metrics missing airbridge series")
 	}
@@ -328,7 +347,7 @@ func TestPeerHelloRejectsUnknownPeer(t *testing.T) {
 	env := network.Envelope{NodeID: "unknown000000000000000000000000000", Name: "ghost", Nonce: "abc", Sig: "bad"}
 	body, _ := json.Marshal(network.HelloRequest{Envelope: env})
 	rec := httptest.NewRecorder()
-	s.peerHello(rec, httptest.NewRequest("POST", "/api/peer/hello", bytes.NewReader(body)))
+	s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/api/peer/hello", bytes.NewReader(body)))
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("unknown peer hello got %d, want 401", rec.Code)
 	}
