@@ -1,0 +1,80 @@
+name: ci
+permissions:
+  contents: read
+on:
+  push:
+  pull_request:
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27.4"
+          cache-dependency-path: backend/go.sum
+      - name: Verify formatting
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+        working-directory: backend
+      - name: Vet
+        run: go vet ./...
+        working-directory: backend
+      - name: Test (race)
+        run: go test ./... -count=1 -race -coverprofile=coverage.txt -covermode=atomic
+        working-directory: backend
+      - name: Vulnerability analysis
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+        working-directory: backend
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: frontend
+      - run: npm run typecheck
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
+      - run: npm run build:demo
+        working-directory: frontend
+      - name: Playwright end-to-end (demo build)
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:e2e
+        working-directory: frontend
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build images and validate compose
+        run: |
+          docker build -t airbridge-node:ci ./backend
+          docker build -t airbridge-web:ci ./frontend
+          docker compose config >/dev/null
+          docker compose -f examples/three-node-compose.yml config >/dev/null
+      - name: Start one-node stack and smoke test
+        run: |
+          docker compose up -d --build
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:8088/healthz >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -sf http://localhost:8088/healthz | grep -q '"ok"'
+          curl -sf http://localhost:8088/api/v1/auth/status | grep -q 'setup_required'
+      - name: Diagnostics on failure
+        if: failure()
+        run: docker compose logs --no-color || true
+      - name: Stop stack
+        if: always()
+        run: docker compose down -v || true
