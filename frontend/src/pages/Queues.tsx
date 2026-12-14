@@ -8,7 +8,7 @@ export default function Queues() {
   const [name, setName] = useState('')
   const [err, setErr] = useState<string | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
-  const tickets = useApi<{ tickets: Ticket[] }>(selected ? `/api/v1/queues/${selected}/tickets` : '/api/v1/queues', [selected])
+  const tickets = useApi<{ tickets: Ticket[] }>(selected ? `/api/v1/queues/${selected}/tickets` : '/api/v1/queues', [selected], selected !== null)
   const queues = demo ? [] : (data?.queues ?? [])
 
   const create = async (e: FormEvent) => {

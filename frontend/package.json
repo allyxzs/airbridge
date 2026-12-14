@@ -1,7 +1,7 @@
 {
   "name": "airbridge",
   "private": true,
-  "version": "9.5.0",
+  "version": "10.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -12,16 +12,16 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "react-router-dom": "^6.26.2"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.7"
   },
   "devDependencies": {
-    "@playwright/test": "^1.48.0",
-    "@types/react": "^18.3.11",
-    "@types/react-dom": "^18.3.1",
-    "@vitejs/plugin-react": "^4.3.2",
-    "typescript": "^5.6.3",
-    "vite": "^5.4.9"
+    "@playwright/test": "^1.66.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.3"
   }
 }

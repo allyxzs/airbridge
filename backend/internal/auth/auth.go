@@ -5,12 +5,16 @@ package auth
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
+	"unicode"
 
 	"golang.org/x/crypto/bcrypt"
 )
@@ -74,10 +78,11 @@ func (s *Service) SetupStatus(ctx context.Context) (bool, error) {
 // Setup creates the first administrator using a transaction so concurrent
 // first-setup requests cannot both succeed.
 func (s *Service) Setup(ctx context.Context, username, password string) (User, error) {
-	if len(username) < 3 || len(username) > 64 || len(password) < 10 {
-		return User{}, errors.New("username (3-64) or password (min 10 chars) requirements not met")
+	username = strings.TrimSpace(username)
+	if !validUsername(username) || len(password) < 10 {
+		return User{}, errors.New("username (3-64 chars, no spaces) or password (min 10 chars) requirements not met")
 	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	hash, err := bcrypt.GenerateFromPassword(passwordMaterial(password), bcrypt.DefaultCost)
 	if err != nil {
 		return User{}, err
 	}
@@ -87,6 +92,14 @@ func (s *Service) Setup(ctx context.Context, username, password string) (User, e
 		return User{}, err
 	}
 	defer tx.Rollback()
+	// Single-row guard: two concurrent first setups cannot both create an
+	// administrator, even on a multi-connection database.
+	if _, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS setup_guard (id INTEGER PRIMARY KEY CHECK(id=1))`); err != nil {
+		return User{}, err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO setup_guard(id) VALUES(1)`); err != nil {
+		return User{}, ErrAlreadySetup
+	}
 	// Guard inside the transaction: only zero-user databases proceed.
 	var n int
 	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM users").Scan(&n); err != nil {
@@ -107,20 +120,21 @@ func (s *Service) Setup(ctx context.Context, username, password string) (User, e
 
 // Login verifies credentials and creates a session.
 func (s *Service) Login(ctx context.Context, username, password string) (token string, u User, err error) {
+	username = strings.TrimSpace(username)
 	var id, role string
 	var hash []byte
 	var disabled int
 	row := s.db.QueryRowContext(ctx, "SELECT id,password_hash,role,COALESCE(disabled,0) FROM users WHERE username=?", username)
 	if err := row.Scan(&id, &hash, &role, &disabled); err != nil {
 		// Constant-ish behavior: still hash to resist timing probes.
-		bcrypt.CompareHashAndPassword([]byte("$2a$10$7EqJtq98hPqEX7fNZaFWoOhi5B0S4Z0eO1u8yqGv0yPQa9V1cXK6a"), []byte(password))
+		bcrypt.CompareHashAndPassword([]byte("$2a$10$7EqJtq98hPqEX7fNZaFWoOhi5B0S4Z0eO1u8yqGv0yPQa9V1cXK6a"), passwordMaterial(password))
+		return "", User{}, ErrInvalidCredentials
+	}
+	if bcrypt.CompareHashAndPassword(hash, passwordMaterial(password)) != nil {
 		return "", User{}, ErrInvalidCredentials
 	}
 	if disabled == 1 {
 		return "", User{}, ErrDisabled
-	}
-	if bcrypt.CompareHashAndPassword(hash, []byte(password)) != nil {
-		return "", User{}, ErrInvalidCredentials
 	}
 	token, err = s.createSession(ctx, id)
 	if err != nil {
@@ -132,8 +146,38 @@ func (s *Service) Login(ctx context.Context, username, password string) (token s
 
 // Logout revokes the session token.
 func (s *Service) Logout(ctx context.Context, token string) error {
-	_, err := s.db.ExecContext(ctx, "DELETE FROM sessions WHERE token=?", token)
+	_, err := s.db.ExecContext(ctx, "DELETE FROM sessions WHERE token IN (?,?)", tokenHash(token), token)
 	return err
+}
+
+// tokenHash is what is stored at rest: a database leak must not hand out
+// live session cookies.
+func tokenHash(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}
+
+// passwordMaterial lets passphrases exceed bcrypt's 72-byte input limit:
+// long passwords are pre-hashed (existing <=72-byte hashes keep verifying
+// against the raw password, so nobody is locked out by the upgrade).
+func passwordMaterial(password string) []byte {
+	if len(password) <= 72 {
+		return []byte(password)
+	}
+	sum := sha256.Sum256([]byte(password))
+	return []byte(base64.StdEncoding.EncodeToString(sum[:]))
+}
+
+func validUsername(username string) bool {
+	if len([]rune(username)) < 3 || len([]rune(username)) > 64 {
+		return false
+	}
+	for _, r := range username {
+		if unicode.IsSpace(r) || unicode.IsControl(r) {
+			return false
+		}
+	}
+	return true
 }
 
 // Authenticate resolves a session cookie to a user, enforcing expiry.
@@ -142,10 +186,10 @@ func (s *Service) Authenticate(ctx context.Context, token string) (User, error) 
 		return User{}, ErrSessionExpired
 	}
 	var u User
-	var expires string
+	var expires, storedToken string
 	err := s.db.QueryRowContext(ctx,
-		`SELECT u.id,u.username,u.role,s.expires_at FROM sessions s JOIN users u ON u.id=s.user_id
-		 WHERE s.token=? AND COALESCE(u.disabled,0)=0`, token).Scan(&u.ID, &u.Username, &u.Role, &expires)
+		`SELECT u.id,u.username,u.role,s.expires_at,s.token FROM sessions s JOIN users u ON u.id=s.user_id
+		 WHERE s.token IN (?,?) AND COALESCE(u.disabled,0)=0`, tokenHash(token), token).Scan(&u.ID, &u.Username, &u.Role, &expires, &storedToken)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, ErrSessionExpired
 	}
@@ -154,8 +198,12 @@ func (s *Service) Authenticate(ctx context.Context, token string) (User, error) 
 	}
 	exp, err := time.Parse(time.RFC3339, expires)
 	if err != nil || time.Now().After(exp) {
-		_, _ = s.db.ExecContext(ctx, "DELETE FROM sessions WHERE token=?", token)
+		_, _ = s.db.ExecContext(ctx, "DELETE FROM sessions WHERE token=?", storedToken)
 		return User{}, ErrSessionExpired
+	}
+	if storedToken == token {
+		// Legacy plaintext session from before v10: upgrade it in place.
+		_, _ = s.db.ExecContext(ctx, "UPDATE sessions SET token=? WHERE token=?", tokenHash(token), token)
 	}
 	return u, nil
 }
@@ -167,9 +215,11 @@ func (s *Service) createSession(ctx context.Context, userID string) (string, err
 	}
 	token := hex.EncodeToString(buf)
 	exp := time.Now().Add(s.ttl).UTC().Format(time.RFC3339)
-	if _, err := s.db.ExecContext(ctx, "INSERT INTO sessions(token,user_id,expires_at,created_at) VALUES(?,?,?,?)", token, userID, exp, Now()); err != nil {
+	if _, err := s.db.ExecContext(ctx, "INSERT INTO sessions(token,user_id,expires_at,created_at) VALUES(?,?,?,?)", tokenHash(token), userID, exp, Now()); err != nil {
 		return "", err
 	}
+	_, _ = s.db.ExecContext(ctx, `DELETE FROM sessions WHERE user_id=? AND token NOT IN
+		(SELECT token FROM sessions WHERE user_id=? ORDER BY created_at DESC, rowid DESC LIMIT 10)`, userID, userID)
 	return token, nil
 }
 

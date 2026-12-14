@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"sync"
 	"time"
 
 	"github.com/allyxzs/airbridge/backend/internal/auth"
@@ -78,18 +77,4 @@ func NewNode(cfg config.Config, log *slog.Logger) (*Server, func(), error) {
 		_ = db.Close()
 	}
 	return srv, stop, nil
-}
-
-// ownerCache keeps library item owners for resource-level authorization checks.
-type ownerCache struct {
-	mu    sync.RWMutex
-	items map[string]string
-}
-
-var owners = &ownerCache{items: map[string]string{}}
-
-func (c *ownerCache) set(id, owner string) {
-	c.mu.Lock()
-	c.items[id] = owner
-	c.mu.Unlock()
 }

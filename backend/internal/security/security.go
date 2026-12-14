@@ -26,6 +26,12 @@ type bucket struct {
 
 // NewLimiter creates a limiter granting burst tokens, refilled at rate/sec.
 func NewLimiter(rate, burst float64) *Limiter {
+	if rate <= 0 {
+		rate = 1
+	}
+	if burst < 1 {
+		burst = 1
+	}
 	return &Limiter{buckets: map[string]*bucket{}, rate: rate, burst: burst}
 }
 
@@ -34,6 +40,15 @@ func (l *Limiter) Allow(key string, cost float64) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := time.Now()
+	// Opportunistic sweep so the bucket map cannot grow without bound
+	// under many distinct client IPs.
+	if len(l.buckets) > 10000 {
+		for k, old := range l.buckets {
+			if now.Sub(old.at) > 10*time.Minute {
+				delete(l.buckets, k)
+			}
+		}
+	}
 	b := l.buckets[key]
 	if b == nil {
 		b = &bucket{tokens: l.burst, at: now}
@@ -73,9 +88,10 @@ func ClientIP(r *http.Request) string {
 
 // SafePath joins base and name, rejecting traversal outside base.
 func SafePath(base, name string) (string, bool) {
+	base = path.Clean(base)
 	clean := path.Clean("/" + name)
 	full := path.Join(base, clean)
-	return full, strings.HasPrefix(full, base)
+	return full, full == base || strings.HasPrefix(full, base+"/")
 }
 
 // Middleware installs strict security headers and CORS restricted to allow-listed origins.
@@ -90,12 +106,14 @@ func Middleware(allowedOrigins []string, next http.Handler) http.Handler {
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data:; style-src 'self' 'unsafe-inline'")
 		if origin := r.Header.Get("Origin"); origin != "" {
+			w.Header().Add("Vary", "Origin")
 			if allowed[origin] {
 				w.Header().Set("Access-Control-Allow-Origin", origin)
-				w.Header().Set("Vary", "Origin")
 				w.Header().Set("Access-Control-Allow-Credentials", "true")
 			}
-			if r.Method == http.MethodOptions {
+			// Only a real CORS preflight is answered here; a plain OPTIONS
+			// request belongs to the application routes.
+			if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
 				w.Header().Set("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS")
 				w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
 				w.Header().Set("Access-Control-Max-Age", "600")

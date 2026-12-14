@@ -61,11 +61,15 @@ func (h *wsHub) broadcast(value any) {
 		clients = append(clients, client)
 	}
 	h.mu.RUnlock()
+	// Fan out concurrently: one slow client must not stall the request
+	// that triggered the broadcast (or the other clients).
 	for _, client := range clients {
-		if err := client.writeMessage(websocket.TextMessage, payload); err != nil {
-			h.remove(client)
-			_ = client.conn.Close()
-		}
+		go func(client *wsClient) {
+			if err := client.writeMessage(websocket.TextMessage, payload); err != nil {
+				h.remove(client)
+				_ = client.conn.Close()
+			}
+		}(client)
 	}
 }
 
@@ -86,6 +90,13 @@ func (s *Server) serveWebSocket(w http.ResponseWriter, r *http.Request) {
 			return false
 		},
 	}
+	s.hub.mu.RLock()
+	full := len(s.hub.clients) >= 100
+	s.hub.mu.RUnlock()
+	if full {
+		writeErr(w, 503, "too many event subscribers")
+		return
+	}
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		return
@@ -103,10 +114,12 @@ func (s *Server) serveWebSocket(w http.ResponseWriter, r *http.Request) {
 	})
 	ping := time.NewTicker(wsPingEvery)
 	defer ping.Stop()
+	done := make(chan struct{})
+	defer close(done)
 	go func() {
 		for {
 			select {
-			case <-r.Context().Done():
+			case <-done:
 				return
 			case <-ping.C:
 				client.mu.Lock()

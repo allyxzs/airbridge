@@ -8,6 +8,8 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"regexp"
+	"strings"
 
 	"github.com/allyxzs/airbridge/backend/internal/database"
 )
@@ -33,9 +35,16 @@ type Message struct {
 }
 
 // PostMessage stores a message in a channel.
+var channelPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
+
+// ValidChannel reports whether a channel name is safe for URLs and storage.
+func ValidChannel(channel string) bool { return channelPattern.MatchString(channel) }
+
 func PostMessage(ctx context.Context, db *sql.DB, channel, author, body string) (Message, error) {
-	if channel == "" || author == "" || body == "" || len(body) > 4000 {
-		return Message{}, errors.New("channel, author and body (<=4000 chars) are required")
+	channel = strings.ToLower(strings.TrimSpace(channel))
+	body = strings.TrimSpace(body)
+	if !ValidChannel(channel) || author == "" || body == "" || len(body) > 4000 {
+		return Message{}, errors.New("channel (a-z, 0-9, - and _), author and body (<=4000 chars) are required")
 	}
 	m := Message{ID: newID(), Channel: channel, Author: author, Body: body, CreatedAt: database.Now()}
 	_, err := db.ExecContext(ctx, `INSERT INTO messages(id,channel,author,body,hidden,created_at) VALUES(?,?,?,?,0,?)`,
@@ -44,12 +53,23 @@ func PostMessage(ctx context.Context, db *sql.DB, channel, author, body string) 
 }
 
 // Messages lists channel history (hidden messages only visible to moderators).
+func clampLimit(limit, def, max int) int {
+	if limit < 1 {
+		return def
+	}
+	if limit > max {
+		return max
+	}
+	return limit
+}
+
 func Messages(ctx context.Context, db *sql.DB, channel string, includeHidden bool, limit int) ([]Message, error) {
+	limit = clampLimit(limit, 200, 500)
 	q := `SELECT id,channel,author,body,hidden,created_at FROM messages WHERE channel=?`
 	if !includeHidden {
 		q += ` AND hidden=0`
 	}
-	q += ` ORDER BY created_at DESC LIMIT ?`
+	q += ` ORDER BY created_at DESC, rowid DESC LIMIT ?`
 	rows, err := db.QueryContext(ctx, q, channel, limit)
 	if err != nil {
 		return nil, err
@@ -99,8 +119,20 @@ type Announcement struct {
 
 // PublishAnnouncement stores a notice.
 func PublishAnnouncement(ctx context.Context, db *sql.DB, a Announcement) (Announcement, error) {
-	if a.Title == "" || a.Body == "" || len(a.Title) > 200 || len(a.Body) > 8000 {
-		return Announcement{}, errors.New("title and body are required (title<=200, body<=8000)")
+	a.Title = strings.TrimSpace(a.Title)
+	a.Body = strings.TrimSpace(a.Body)
+	a.Category = strings.TrimSpace(a.Category)
+	if a.Category == "" {
+		a.Category = "general"
+	}
+	if a.Priority < 0 {
+		a.Priority = 0
+	}
+	if a.Priority > 5 {
+		a.Priority = 5
+	}
+	if a.Title == "" || a.Body == "" || len(a.Title) > 200 || len(a.Body) > 8000 || len(a.Category) > 64 {
+		return Announcement{}, errors.New("title and body are required (title<=200, body<=8000, category<=64)")
 	}
 	a.ID = newID()
 	a.CreatedAt = database.Now()
@@ -111,6 +143,7 @@ func PublishAnnouncement(ctx context.Context, db *sql.DB, a Announcement) (Annou
 
 // Announcements lists notices, highest priority first.
 func Announcements(ctx context.Context, db *sql.DB, limit int) ([]Announcement, error) {
+	limit = clampLimit(limit, 100, 500)
 	rows, err := db.QueryContext(ctx, `SELECT id,title,body,priority,category,COALESCE(created_by,''),created_at FROM announcements ORDER BY priority DESC, created_at DESC LIMIT ?`, limit)
 	if err != nil {
 		return nil, err
@@ -143,12 +176,35 @@ type DirectoryEntry struct {
 
 // UpsertService registers or updates a directory entry.
 func UpsertService(ctx context.Context, db *sql.DB, e DirectoryEntry) (DirectoryEntry, error) {
-	if e.Name == "" || len(e.Name) > 200 {
-		return DirectoryEntry{}, errors.New("name is required (<=200 chars)")
+	e.Name = strings.TrimSpace(e.Name)
+	e.Address = strings.TrimSpace(e.Address)
+	e.Category = strings.TrimSpace(e.Category)
+	e.Details = strings.TrimSpace(e.Details)
+	e.Status = strings.TrimSpace(e.Status)
+	if e.Status == "" {
+		e.Status = "available"
+	}
+	if e.Status != "available" && e.Status != "unavailable" && e.Status != "maintenance" {
+		return DirectoryEntry{}, errors.New("status must be available, unavailable or maintenance")
+	}
+	if e.Name == "" || len(e.Name) > 200 || len(e.Address) > 512 || len(e.Category) > 64 || len(e.Details) > 2000 {
+		return DirectoryEntry{}, errors.New("name is required (<=200 chars); address<=512, category<=64, details<=2000")
+	}
+	e.Updated = database.Now()
+	// Same service on the same node updates in place instead of duplicating.
+	var existingID string
+	err := db.QueryRowContext(ctx, `SELECT id FROM service_directory WHERE name=? AND node_id=?`, e.Name, e.NodeID).Scan(&existingID)
+	if err == nil {
+		e.ID = existingID
+		_, err = db.ExecContext(ctx, `UPDATE service_directory SET address=?,category=?,status=?,details=?,updated_at=? WHERE id=?`,
+			e.Address, e.Category, e.Status, e.Details, e.Updated, e.ID)
+		return e, err
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return DirectoryEntry{}, err
 	}
 	e.ID = newID()
-	e.Updated = database.Now()
-	_, err := db.ExecContext(ctx, `INSERT INTO service_directory(id,name,address,category,node_id,status,details,updated_at) VALUES(?,?,?,?,?,?,?,?)`,
+	_, err = db.ExecContext(ctx, `INSERT INTO service_directory(id,name,address,category,node_id,status,details,updated_at) VALUES(?,?,?,?,?,?,?,?)`,
 		e.ID, e.Name, e.Address, e.Category, e.NodeID, e.Status, e.Details, e.Updated)
 	return e, err
 }
@@ -201,6 +257,7 @@ type Ticket struct {
 
 // CreateQueue starts a new attendance queue.
 func CreateQueue(ctx context.Context, db *sql.DB, name string) (Queue, error) {
+	name = strings.TrimSpace(name)
 	if name == "" || len(name) > 200 {
 		return Queue{}, errors.New("queue name is required (<=200)")
 	}
@@ -227,24 +284,47 @@ func Queues(ctx context.Context, db *sql.DB) ([]Queue, error) {
 	return out, rows.Err()
 }
 
-// IssueTicket hands the next sequential number in a queue.
+// IssueTicket hands the next sequential number in a queue. The number is
+// allocated inside a transaction and backed by a unique index, so two
+// people tapping at once cannot receive the same number.
 func IssueTicket(ctx context.Context, db *sql.DB, queueID, issuedTo string) (Ticket, error) {
-	var number int
-	err := db.QueryRowContext(ctx, `SELECT COALESCE(max(number),0)+1 FROM queue_tickets WHERE queue_id=?`, queueID).Scan(&number)
+	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return Ticket{}, err
 	}
+	defer tx.Rollback()
+	var exists int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM service_queues WHERE id=?`, queueID).Scan(&exists); err != nil {
+		return Ticket{}, err
+	}
+	if exists == 0 {
+		return Ticket{}, ErrNotFound
+	}
+	var number int
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(max(number),0)+1 FROM queue_tickets WHERE queue_id=?`, queueID).Scan(&number); err != nil {
+		return Ticket{}, err
+	}
 	t := Ticket{ID: newID(), QueueID: queueID, Number: number, Status: "waiting", IssuedTo: issuedTo, Created: database.Now()}
-	_, err = db.ExecContext(ctx, `INSERT INTO queue_tickets(id,queue_id,number,status,issued_to,created_at) VALUES(?,?,?,?,?,?)`,
-		t.ID, t.QueueID, t.Number, t.Status, t.IssuedTo, t.Created)
-	return t, err
+	if _, err := tx.ExecContext(ctx, `INSERT INTO queue_tickets(id,queue_id,number,status,issued_to,created_at) VALUES(?,?,?,?,?,?)`,
+		t.ID, t.QueueID, t.Number, t.Status, t.IssuedTo, t.Created); err != nil {
+		return Ticket{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Ticket{}, err
+	}
+	return t, nil
 }
 
-// CallTicket marks the next waiting ticket as being served.
+// CallTicket marks the next waiting ticket as being served and finishes
+// the previously called one, atomically.
 func CallTicket(ctx context.Context, db *sql.DB, queueID string) (Ticket, error) {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return Ticket{}, err
+	}
+	defer tx.Rollback()
 	var t Ticket
-	var called sql.NullString
-	err := db.QueryRowContext(ctx, `SELECT id,number,status,COALESCE(issued_to,''),created_at FROM queue_tickets
+	err = tx.QueryRowContext(ctx, `SELECT id,number,status,COALESCE(issued_to,''),created_at FROM queue_tickets
 		WHERE queue_id=? AND status='waiting' ORDER BY number LIMIT 1`, queueID).Scan(&t.ID, &t.Number, &t.Status, &t.IssuedTo, &t.Created)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Ticket{}, ErrNotFound
@@ -253,18 +333,28 @@ func CallTicket(ctx context.Context, db *sql.DB, queueID string) (Ticket, error)
 		return Ticket{}, err
 	}
 	now := database.Now()
-	if _, err := db.ExecContext(ctx, `UPDATE queue_tickets SET status='called', called_at=? WHERE id=?`, now, t.ID); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE queue_tickets SET status='done', done_at=? WHERE queue_id=? AND status='called'`, now, queueID); err != nil {
 		return Ticket{}, err
 	}
+	res, err := tx.ExecContext(ctx, `UPDATE queue_tickets SET status='called', called_at=? WHERE id=? AND status='waiting'`, now, t.ID)
+	if err != nil {
+		return Ticket{}, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return Ticket{}, ErrNotFound
+	}
+	if err := tx.Commit(); err != nil {
+		return Ticket{}, err
+	}
+	t.QueueID = queueID
 	t.Status = "called"
 	t.Called = now
-	_ = called
 	return t, nil
 }
 
 // Tickets lists the state of a queue.
 func Tickets(ctx context.Context, db *sql.DB, queueID string) ([]Ticket, error) {
-	rows, err := db.QueryContext(ctx, `SELECT id,queue_id,number,status,COALESCE(issued_to,''),created_at,COALESCE(called_at,''),COALESCE(done_at,'') FROM queue_tickets WHERE queue_id=? ORDER BY number`, queueID)
+	rows, err := db.QueryContext(ctx, `SELECT id,queue_id,number,status,COALESCE(issued_to,''),created_at,COALESCE(called_at,''),COALESCE(done_at,'') FROM queue_tickets WHERE queue_id=? ORDER BY number LIMIT 500`, queueID)
 	if err != nil {
 		return nil, err
 	}

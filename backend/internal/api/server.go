@@ -3,12 +3,15 @@ package api
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/allyxzs/airbridge/backend/internal/auth"
@@ -21,16 +24,16 @@ import (
 )
 
 // Version is the node software version.
-const Version = "9.5.0"
+const Version = "10.0.0"
 
 // Handler builds the full route table with security headers.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 
 	// Public health endpoints.
-	mux.HandleFunc("/healthz", s.health)
-	mux.HandleFunc("/readyz", s.ready)
-	mux.HandleFunc("/metrics", s.metrics)
+	mux.HandleFunc("GET /healthz", s.health)
+	mux.HandleFunc("GET /readyz", s.ready)
+	mux.HandleFunc("GET /metrics", s.metrics)
 
 	// Auth.
 	mux.HandleFunc("GET /api/v1/auth/status", s.setupStatus)
@@ -44,7 +47,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /api/v1/nodes", authed(http.HandlerFunc(s.listNodes)))
 	mux.Handle("POST /api/v1/nodes", authed(s.Auth.Require(auth.RoleAdmin, auth.RoleOperator)(http.HandlerFunc(s.addNode))))
 	mux.Handle("POST /api/v1/nodes/approve", authed(s.Auth.Require(auth.RoleAdmin)(http.HandlerFunc(s.approveNode))))
-	mux.Handle("POST /api/v1/blobs", authed(s.rateLimited(http.HandlerFunc(s.uploadBlob))))
+	mux.Handle("POST /api/v1/blobs", authed(s.Auth.Require(auth.RoleAdmin, auth.RoleOperator, auth.RoleModerator, auth.RoleUser)(s.rateLimited(http.HandlerFunc(s.uploadBlob)))))
 	mux.Handle("GET /api/v1/blobs/{sha256}", authed(http.HandlerFunc(s.downloadBlob)))
 	mux.Handle("GET /api/v1/library", authed(http.HandlerFunc(s.libraryList)))
 	mux.Handle("POST /api/v1/library", authed(s.Auth.Require(auth.RoleAdmin, auth.RoleOperator, auth.RoleModerator, auth.RoleUser)(http.HandlerFunc(s.libraryAdd))))
@@ -53,6 +56,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /api/v1/sync", authed(http.HandlerFunc(s.syncEnqueue)))
 	mux.Handle("POST /api/v1/sync/{id}/cancel", authed(http.HandlerFunc(s.syncCancel)))
 	mux.Handle("GET /api/v1/sync/history", authed(http.HandlerFunc(s.syncHistory)))
+	mux.Handle("GET /api/v1/peer-catalog", authed(http.HandlerFunc(s.peerCatalog)))
 
 	// Community services.
 	mux.Handle("GET /api/v1/messages/{channel}", authed(http.HandlerFunc(s.messagesList)))
@@ -99,7 +103,8 @@ func (s *Server) rateLimited(next http.Handler) http.Handler {
 // --- health & metrics ---
 
 func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "version": Version, "node_id": s.Peers.Self().ID})
+	self := s.Peers.Self()
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "version": Version, "node_id": self.ID, "name": self.Name, "pubkey": self.PubKeyHex()})
 }
 
 func (s *Server) ready(w http.ResponseWriter, _ *http.Request) {
@@ -133,13 +138,20 @@ func (s *Server) setupStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) setup(w http.ResponseWriter, r *http.Request) {
-	var in struct{ Username, Password string }
+	var in struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+	}
 	if !decode(w, r, &in) {
 		return
 	}
 	u, err := s.Auth.Setup(r.Context(), in.Username, in.Password)
 	if err != nil {
-		writeErr(w, http.StatusConflict, err.Error())
+		status := http.StatusBadRequest
+		if errors.Is(err, auth.ErrAlreadySetup) {
+			status = http.StatusConflict
+		}
+		writeErr(w, status, err.Error())
 		return
 	}
 	s.Log.Info("first administrator created", "username", u.Username)
@@ -151,7 +163,10 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusTooManyRequests, "too many attempts; wait before retrying")
 		return
 	}
-	var in struct{ Username, Password string }
+	var in struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+	}
 	if !decode(w, r, &in) {
 		return
 	}
@@ -173,7 +188,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) me(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, 200, map[string]any{"user": auth.From(r), "node": map[string]string{"id": s.Peers.Self().ID, "name": s.Peers.Self().Name, "version": Version}})
+	writeJSON(w, 200, map[string]any{"user": auth.From(r), "node": map[string]string{"id": s.Peers.Self().ID, "name": s.Peers.Self().Name, "version": Version, "pubkey": s.Peers.Self().PubKeyHex()}})
 }
 
 // --- nodes ---
@@ -188,7 +203,12 @@ func (s *Server) listNodes(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) addNode(w http.ResponseWriter, r *http.Request) {
-	var in struct{ ID, Name, Address, PubKey string }
+	var in struct {
+		ID      string `json:"id"`
+		Name    string `json:"name"`
+		Address string `json:"address"`
+		PubKey  string `json:"pubkey"`
+	}
 	if !decode(w, r, &in) {
 		return
 	}
@@ -205,7 +225,9 @@ func (s *Server) addNode(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) approveNode(w http.ResponseWriter, r *http.Request) {
-	var in struct{ ID string }
+	var in struct {
+		ID string `json:"id"`
+	}
 	if !decode(w, r, &in) {
 		return
 	}
@@ -224,7 +246,7 @@ func (s *Server) approveNode(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) uploadBlob(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, s.Cfg.MaxUploadBytes)
-	blob, err := s.Store.Put(r.Body, r.Header.Get("Content-Type"))
+	blob, err := s.Store.PutOwned(r.Body, r.Header.Get("Content-Type"), auth.From(r).Username)
 	if err != nil {
 		status := 500
 		var maxBytesErr *http.MaxBytesError
@@ -240,31 +262,84 @@ func (s *Server) uploadBlob(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 201, map[string]any{"sha256": blob.SHA256, "size": blob.Size, "mime": blob.Mime})
 }
 
-func (s *Server) downloadBlob(w http.ResponseWriter, r *http.Request) {
-	sha := r.PathValue("sha256")
+func validSHA256(sha string) bool {
 	if len(sha) != 64 {
+		return false
+	}
+	_, err := hex.DecodeString(sha)
+	return err == nil
+}
+
+// blobVisibleTo reports whether user may read a blob: community/public
+// library material is readable by any signed-in user; private or
+// unregistered material only by its owner or an admin.
+func (s *Server) blobVisibleTo(ctx context.Context, sha string, u auth.User) bool {
+	if u.Role == auth.RoleAdmin {
+		return true
+	}
+	blob, err := s.Store.Get(sha)
+	if err != nil {
+		return false
+	}
+	if blob.OwnerID != "" && blob.OwnerID == u.Username {
+		return true
+	}
+	var shared int
+	_ = s.DB.QueryRowContext(ctx, `SELECT count(*) FROM library_items WHERE blob_sha256=? AND visibility IN ('public','community') AND status='published'`, sha).Scan(&shared)
+	if shared > 0 {
+		return true
+	}
+	// Legacy unowned blobs with no private registration stay readable.
+	if blob.OwnerID == "" {
+		var priv int
+		_ = s.DB.QueryRowContext(ctx, `SELECT count(*) FROM library_items WHERE blob_sha256=? AND visibility='private'`, sha).Scan(&priv)
+		return priv == 0
+	}
+	return false
+}
+
+func (s *Server) downloadBlob(w http.ResponseWriter, r *http.Request) {
+	sha := strings.ToLower(r.PathValue("sha256"))
+	if !validSHA256(sha) {
 		writeErr(w, 400, "invalid hash")
 		return
 	}
-	f, mime, _, err := s.Store.OpenPath(sha)
+	if !s.blobVisibleTo(r.Context(), sha, auth.From(r)) {
+		http.NotFound(w, r)
+		return
+	}
+	f, mimeType, _, err := s.Store.OpenPath(sha)
 	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
 	defer f.Close()
 	s.Store.Touch(sha)
-	w.Header().Set("Content-Type", mime)
+	blob, _ := s.Store.Get(sha)
+	modTime, _ := time.Parse(time.RFC3339, blob.CreatedAt)
+	w.Header().Set("Content-Type", storage.SanitizeMime(mimeType))
+	w.Header().Set("Content-Disposition", "attachment; filename=\""+sha+"\"")
 	w.Header().Set("Accept-Ranges", "bytes")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	http.ServeContent(w, r, sha, time.Now(), f)
+	http.ServeContent(w, r, sha, modTime, f)
 }
 
 // --- library ---
 
 func (s *Server) libraryList(w http.ResponseWriter, r *http.Request) {
-	q := strings.ReplaceAll(r.URL.Query().Get("q"), "%", "")
-	pattern := "%" + q + "%"
-	rows, err := s.DB.QueryContext(r.Context(), `SELECT id,title,COALESCE(description,''),COALESCE(category,''),COALESCE(tags,''),COALESCE(version,'1'),available_offline,blob_sha256,COALESCE(visibility,'community'),COALESCE(owner_id,'') FROM library_items WHERE status='published' AND (title LIKE ? OR description LIKE ? OR tags LIKE ?) ORDER BY created_at DESC LIMIT 500`, pattern, pattern, pattern)
+	q := r.URL.Query().Get("q")
+	if len(q) > 200 {
+		q = q[:200]
+	}
+	// Escape LIKE wildcards so searching "100%" does not match "1000".
+	esc := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(q)
+	pattern := "%" + esc + "%"
+	u := auth.From(r)
+	rows, err := s.DB.QueryContext(r.Context(), `SELECT id,title,COALESCE(description,''),COALESCE(category,''),COALESCE(tags,''),COALESCE(version,'1'),available_offline,blob_sha256,COALESCE(visibility,'community'),COALESCE(owner_id,'')
+		FROM library_items WHERE status='published'
+		AND (title LIKE ? ESCAPE '\' OR description LIKE ? ESCAPE '\' OR tags LIKE ? ESCAPE '\')
+		AND (visibility<>'private' OR owner_id=? OR ?='admin')
+		ORDER BY created_at DESC LIMIT 500`, pattern, pattern, pattern, u.Username, u.Role)
 	if err != nil {
 		writeErr(w, 500, "database error")
 		return
@@ -278,14 +353,11 @@ func (s *Server) libraryList(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 500, "database error")
 			return
 		}
-		// Resource-level authorization: private items only for their owner or admins.
-		if vis == "private" {
-			u := auth.From(r)
-			if u.Role != auth.RoleAdmin && u.Username != owner {
-				continue
-			}
-		}
-		items = append(items, map[string]any{"id": id, "title": title, "description": desc, "category": cat, "tags": tags, "version": ver, "available_offline": off == 1, "sha256": sha, "visibility": vis})
+		items = append(items, map[string]any{"id": id, "title": title, "description": desc, "category": cat, "tags": tags, "version": ver, "available_offline": off == 1, "sha256": sha, "visibility": vis, "owner": owner})
+	}
+	if err := rows.Err(); err != nil {
+		writeErr(w, 500, "database error")
+		return
 	}
 	writeJSON(w, 200, map[string]any{"items": items})
 }
@@ -302,8 +374,10 @@ func (s *Server) libraryAdd(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	if in.Title == "" || len(in.BlobSHA256) != 64 {
-		writeErr(w, 400, "title and 64-char blob sha256 are required")
+	in.Title = strings.TrimSpace(in.Title)
+	in.BlobSHA256 = strings.ToLower(strings.TrimSpace(in.BlobSHA256))
+	if in.Title == "" || len(in.Title) > 300 || len(in.Description) > 4000 || len(in.Category) > 64 || len(in.Tags) > 500 || !validSHA256(in.BlobSHA256) {
+		writeErr(w, 400, "title (<=300) and 64-char hex blob sha256 are required")
 		return
 	}
 	vis := in.Visibility
@@ -314,25 +388,42 @@ func (s *Server) libraryAdd(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "visibility must be public, community or private")
 		return
 	}
-	var exists int
-	if err := s.DB.QueryRowContext(r.Context(), "SELECT count(*) FROM blobs WHERE sha256=?", in.BlobSHA256).Scan(&exists); err != nil || exists == 0 {
+	blob, err := s.Store.Get(in.BlobSHA256)
+	if err != nil {
 		writeErr(w, 404, "blob not found; upload content first")
 		return
 	}
 	u := auth.From(r)
+	// Registering the same material twice returns the existing entry.
+	var existingID string
+	if err := s.DB.QueryRowContext(r.Context(), `SELECT id FROM library_items WHERE blob_sha256=? AND owner_id=? AND visibility=? AND status='published' LIMIT 1`,
+		in.BlobSHA256, u.Username, vis).Scan(&existingID); err == nil {
+		writeJSON(w, 200, map[string]string{"id": existingID, "sha256": in.BlobSHA256})
+		return
+	}
+	if !s.blobVisibleTo(r.Context(), in.BlobSHA256, u) {
+		writeErr(w, 403, "this material belongs to another user")
+		return
+	}
+	_ = blob
 	id := network.NewNonce()
 	if _, err := s.DB.ExecContext(r.Context(), `INSERT INTO library_items(id,blob_sha256,title,description,category,tags,visibility,owner_id,created_at) VALUES(?,?,?,?,?,?,?,?,?)`,
 		id, in.BlobSHA256, in.Title, in.Description, in.Category, in.Tags, vis, u.Username, database.Now()); err != nil {
 		writeErr(w, 500, "could not register material")
 		return
 	}
-	owners.set(id, u.Username)
 	writeJSON(w, 201, map[string]string{"id": id, "sha256": in.BlobSHA256})
 }
 
 func (s *Server) libraryFavorite(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	u := auth.From(r)
+	var vis, owner string
+	err := s.DB.QueryRowContext(r.Context(), `SELECT COALESCE(visibility,'community'),COALESCE(owner_id,'') FROM library_items WHERE id=? AND status='published'`, id).Scan(&vis, &owner)
+	if err != nil || (vis == "private" && owner != u.Username && u.Role != auth.RoleAdmin) {
+		writeErr(w, 404, "material not found")
+		return
+	}
 	if _, err := s.DB.ExecContext(r.Context(), `INSERT OR IGNORE INTO favorites(user_id,item_id,created_at) VALUES(?,?,?)`, u.ID, id, database.Now()); err != nil {
 		writeErr(w, 500, "could not add favorite")
 		return
@@ -360,8 +451,8 @@ func (s *Server) syncEnqueue(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	if in.Kind == "" {
-		writeErr(w, 400, "kind and payload are required")
+	if in.Kind != syncengine.KindFetch && in.Kind != syncengine.KindReplicate {
+		writeErr(w, 400, "kind must be fetch or replicate")
 		return
 	}
 	var payload any
@@ -375,14 +466,14 @@ func (s *Server) syncEnqueue(w http.ResponseWriter, r *http.Request) {
 			PeerID string `json:"peer_id"`
 			SHA256 string `json:"sha256"`
 		}
-		if json.Unmarshal(in.Payload, &fp) != nil || len(fp.SHA256) != 64 || fp.PeerID == "" {
+		if json.Unmarshal(in.Payload, &fp) != nil || !validSHA256(strings.ToLower(fp.SHA256)) || fp.PeerID == "" {
 			writeErr(w, 400, "fetch requires peer_id and 64-char sha256")
 			return
 		}
 	}
 	id, err := s.Sync.Enqueue(r.Context(), in.Kind, payload, in.Priority)
 	if err != nil {
-		writeErr(w, 500, "queue unavailable")
+		writeErr(w, 400, err.Error())
 		return
 	}
 	s.hub.broadcast(map[string]any{"type": "sync.queued", "id": id})
@@ -406,10 +497,40 @@ func (s *Server) syncHistory(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"history": h})
 }
 
+// peerCatalog lists material authorized peers advertised in their hello
+// catalogs, so the UI can offer one-tap fetch operations.
+func (s *Server) peerCatalog(w http.ResponseWriter, r *http.Request) {
+	rows, err := s.DB.QueryContext(r.Context(), `SELECT c.peer_id,COALESCE(n.name,''),c.sha256,c.size,c.seen_at,
+		EXISTS(SELECT 1 FROM blobs b WHERE b.sha256=c.sha256)
+		FROM peer_catalog c LEFT JOIN nodes n ON n.id=c.peer_id
+		ORDER BY c.seen_at DESC LIMIT 500`)
+	if err != nil {
+		writeErr(w, 500, "database error")
+		return
+	}
+	defer rows.Close()
+	entries := []map[string]any{}
+	for rows.Next() {
+		var peerID, peerName, sha, seen string
+		var size int64
+		var have int
+		if err := rows.Scan(&peerID, &peerName, &sha, &size, &seen, &have); err != nil {
+			writeErr(w, 500, "database error")
+			return
+		}
+		entries = append(entries, map[string]any{"peer_id": peerID, "peer_name": peerName, "sha256": sha, "size": size, "seen_at": seen, "stored_locally": have == 1})
+	}
+	writeJSON(w, 200, map[string]any{"entries": entries})
+}
+
 // --- community services ---
 
 func (s *Server) messagesList(w http.ResponseWriter, r *http.Request) {
-	channel := r.PathValue("channel")
+	channel := strings.ToLower(r.PathValue("channel"))
+	if !services.ValidChannel(channel) {
+		writeErr(w, 400, "invalid channel")
+		return
+	}
 	u := auth.From(r)
 	includeHidden := auth.HasRole(u, auth.RoleAdmin, auth.RoleModerator)
 	msgs, err := services.Messages(r.Context(), s.DB, channel, includeHidden, 200)
@@ -438,7 +559,9 @@ func (s *Server) messagePost(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) messageHide(w http.ResponseWriter, r *http.Request) {
-	var in struct{ Hidden bool }
+	var in struct {
+		Hidden bool `json:"hidden"`
+	}
 	if !decode(w, r, &in) {
 		return
 	}
@@ -507,7 +630,9 @@ func (s *Server) queuesList(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) queueCreate(w http.ResponseWriter, r *http.Request) {
-	var in struct{ Name string }
+	var in struct {
+		Name string `json:"name"`
+	}
 	if !decode(w, r, &in) {
 		return
 	}
@@ -521,6 +646,10 @@ func (s *Server) queueCreate(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) ticketIssue(w http.ResponseWriter, r *http.Request) {
 	t, err := services.IssueTicket(r.Context(), s.DB, r.PathValue("id"), auth.From(r).Username)
+	if errors.Is(err, services.ErrNotFound) {
+		writeErr(w, 404, "queue not found")
+		return
+	}
 	if err != nil {
 		writeErr(w, 400, err.Error())
 		return
@@ -600,18 +729,22 @@ func (s *Server) peerHello(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 401, "signature verification failed")
 		return
 	}
-	if known.PubKey != "" && known.PubKey != in.PubKey {
+	if !strings.EqualFold(known.PubKey, in.PubKey) {
 		writeErr(w, 401, "pubkey does not match registered peer")
 		return
 	}
 	reply := s.Peers.Self().SignEnvelope(in.Nonce)
-	catalog := []network.CatalogEntry{}
-	s.Peers.MarkSeen(in.NodeID, in.PubKey, "online", 0)
-	writeJSON(w, 200, network.HelloResponse{Envelope: reply, Version: Version, Catalog: catalog})
+	s.Peers.MarkSeen(in.NodeID, "", "online", 0)
+	writeJSON(w, 200, network.HelloResponse{Envelope: reply, Version: Version, Catalog: s.catalogSnapshot(r.Context())})
 }
 
 func (s *Server) catalogSnapshot(ctx context.Context) []network.CatalogEntry {
-	rows, err := s.DB.QueryContext(ctx, `SELECT sha256,size FROM blobs ORDER BY last_accessed DESC LIMIT 1000`)
+	// Only material published to the community is advertised to peers;
+	// private or unregistered blobs never leave this node.
+	rows, err := s.DB.QueryContext(ctx, `SELECT b.sha256,b.size FROM blobs b
+		WHERE EXISTS (SELECT 1 FROM library_items li WHERE li.blob_sha256=b.sha256
+			AND li.visibility IN ('public','community') AND li.status='published')
+		ORDER BY b.last_accessed DESC LIMIT 1000`)
 	if err != nil {
 		return []network.CatalogEntry{}
 	}
@@ -626,16 +759,117 @@ func (s *Server) catalogSnapshot(ctx context.Context) []network.CatalogEntry {
 	return out
 }
 
+// peerReplay remembers recently used peer-download nonces.
+var peerReplay = struct {
+	sync.Mutex
+	seen map[string]time.Time
+}{seen: map[string]time.Time{}}
+
+func peerNonceFresh(nodeID, nonce string) bool {
+	peerReplay.Lock()
+	defer peerReplay.Unlock()
+	now := time.Now()
+	for k, at := range peerReplay.seen {
+		if now.Sub(at) > 10*time.Minute {
+			delete(peerReplay.seen, k)
+		}
+	}
+	key := nodeID + "|" + nonce
+	if _, ok := peerReplay.seen[key]; ok {
+		return false
+	}
+	peerReplay.seen[key] = now
+	return true
+}
+
+// peerBlob serves community material to an authorized peer that proves its
+// identity with an Ed25519 signature over the request (node, nonce and
+// timestamp headers; replays are rejected).
 func (s *Server) peerBlob(w http.ResponseWriter, r *http.Request) {
-	writeErr(w, http.StatusServiceUnavailable, "Peer downloads temporarily disabled pending security review")
+	sha := strings.ToLower(r.PathValue("sha256"))
+	if !validSHA256(sha) {
+		writeErr(w, 400, "invalid hash")
+		return
+	}
+	nodeID := strings.ToLower(r.Header.Get("X-AirBridge-Node"))
+	nonce := r.Header.Get("X-AirBridge-Nonce")
+	tsRaw := r.Header.Get("X-AirBridge-Timestamp")
+	sig := r.Header.Get("X-AirBridge-Signature")
+	ts, err := strconv.ParseInt(tsRaw, 10, 64)
+	if nodeID == "" || nonce == "" || sig == "" || err != nil {
+		writeErr(w, 401, "signed peer request required")
+		return
+	}
+	if delta := time.Now().Unix() - ts; delta > 300 || delta < -300 {
+		writeErr(w, 401, "peer request timestamp out of range")
+		return
+	}
+	peers, err := s.Peers.List(r.Context())
+	if err != nil {
+		writeErr(w, 500, "database error")
+		return
+	}
+	var known *network.Peer
+	for i := range peers {
+		if peers[i].ID == nodeID {
+			known = &peers[i]
+		}
+	}
+	if known == nil || !known.Approved {
+		writeErr(w, 401, "peer not authorized")
+		return
+	}
+	if !network.Verify(known.PubKey, []byte(network.BlobRequestMessage(sha, nonce, tsRaw)), sig) {
+		writeErr(w, 401, "signature verification failed")
+		return
+	}
+	if !peerNonceFresh(nodeID, nonce) {
+		writeErr(w, 401, "replayed peer request")
+		return
+	}
+	// Only community/public material is shared with peers.
+	var shared int
+	_ = s.DB.QueryRowContext(r.Context(), `SELECT count(*) FROM library_items WHERE blob_sha256=? AND visibility IN ('public','community') AND status='published'`, sha).Scan(&shared)
+	if shared == 0 {
+		http.NotFound(w, r)
+		return
+	}
+	f, mimeType, _, err := s.Store.OpenPath(sha)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer f.Close()
+	s.Store.Touch(sha)
+	blob, _ := s.Store.Get(sha)
+	modTime, _ := time.Parse(time.RFC3339, blob.CreatedAt)
+	w.Header().Set("Content-Type", storage.SanitizeMime(mimeType))
+	w.Header().Set("Accept-Ranges", "bytes")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	http.ServeContent(w, r, sha, modTime, f)
 }
 
 // --- helpers ---
 
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	defer r.Body.Close()
-	dec := json.NewDecoder(io.LimitReader(r.Body, 1<<20))
-	if dec.Decode(v) != nil {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			writeErr(w, 413, "request body too large")
+		} else {
+			writeErr(w, 400, "invalid JSON body")
+		}
+		return false
+	}
+	if dec.More() {
+		writeErr(w, 400, "invalid JSON body")
+		return false
+	}
+	if _, err := dec.Token(); err != io.EOF {
 		writeErr(w, 400, "invalid JSON body")
 		return false
 	}

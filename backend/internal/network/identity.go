@@ -10,8 +10,11 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 )
@@ -31,14 +34,40 @@ func LoadOrCreate(dataDir, name string) (*Identity, error) {
 		return nil, err
 	}
 	keyPath := filepath.Join(dataDir, "node.key")
-	if data, err := os.ReadFile(keyPath); err == nil && len(data) == ed25519.PrivateKeySize {
+	if data, err := os.ReadFile(keyPath); err == nil {
+		// A corrupt key must surface as an error, never silently mint a
+		// new identity that peers no longer recognize.
+		if len(data) != ed25519.PrivateKeySize {
+			return nil, errors.New("node key is corrupt (wrong size); restore it or delete node.key to regenerate a new identity")
+		}
+		_ = os.Chmod(keyPath, 0o600)
 		return identityFromKey(ed25519.PrivateKey(data), name)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return nil, err
 	}
 	_, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		return nil, err
 	}
-	if err := os.WriteFile(keyPath, priv, 0o600); err != nil {
+	// Atomic create: write a temp file in the same directory, then rename.
+	tmp, err := os.CreateTemp(dataDir, "node.key-*")
+	if err != nil {
+		return nil, err
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+	if err := tmp.Chmod(0o600); err != nil {
+		tmp.Close()
+		return nil, err
+	}
+	if _, err := tmp.Write(priv); err != nil {
+		tmp.Close()
+		return nil, err
+	}
+	if err := tmp.Close(); err != nil {
+		return nil, err
+	}
+	if err := os.Rename(tmpName, keyPath); err != nil {
 		return nil, err
 	}
 	return identityFromKey(priv, name)
@@ -48,7 +77,13 @@ func identityFromKey(priv ed25519.PrivateKey, name string) (*Identity, error) {
 	if len(priv) != ed25519.PrivateKeySize {
 		return nil, errors.New("node key truncated; delete node.key to regenerate")
 	}
-	pub := priv.Public().(ed25519.PublicKey)
+	// The stored public half must match the seed, otherwise signatures
+	// would never verify against the advertised public key.
+	derived := ed25519.NewKeyFromSeed(priv.Seed())
+	pub := derived.Public().(ed25519.PublicKey)
+	if hex.EncodeToString(pub) != hex.EncodeToString(priv.Public().(ed25519.PublicKey)) {
+		return nil, errors.New("node key is corrupt (public half does not match seed); restore it or delete node.key to regenerate")
+	}
 	sum := sha256.Sum256(pub)
 	return &Identity{ID: hex.EncodeToString(sum[:16]), Name: name, priv: priv, pubHex: hex.EncodeToString(pub)}, nil
 }
@@ -129,7 +164,35 @@ type Manager struct {
 
 // NewManager builds the peer manager.
 func NewManager(db *sql.DB, self *Identity, version string, maxPeers int) *Manager {
+	if maxPeers < 1 {
+		maxPeers = 1
+	}
 	return &Manager{db: db, self: self, version: version, maxPeers: maxPeers}
+}
+
+// NodeIDForPubKey derives the node ID for a hex Ed25519 public key.
+func NodeIDForPubKey(pubKeyHex string) (string, error) {
+	pub, err := hex.DecodeString(strings.ToLower(strings.TrimSpace(pubKeyHex)))
+	if err != nil || len(pub) != ed25519.PublicKeySize {
+		return "", errors.New("pubkey must be 64 hex characters")
+	}
+	sum := sha256.Sum256(pub)
+	return hex.EncodeToString(sum[:16]), nil
+}
+
+// ValidatePeerAddress normalizes a peer base URL (http/https, host, no
+// credentials, query or fragment).
+func ValidatePeerAddress(address string) (string, error) {
+	address = strings.TrimRight(strings.TrimSpace(address), "/")
+	if len(address) > 512 {
+		return "", errors.New("peer address too long")
+	}
+	u, err := url.Parse(address)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
+		u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return "", errors.New("peer address must be an http(s) base URL like http://192.168.1.20:8080")
+	}
+	return address, nil
 }
 
 // Self returns this node's identity.
@@ -139,17 +202,32 @@ func (m *Manager) Self() *Identity { return m.self }
 // peer later uses Ed25519 challenge-signatures against the stored public key;
 // only a SHA-256 fingerprint of the key is kept as an integrity record.
 func (m *Manager) Upsert(ctx context.Context, id, name, address, pubKeyHex string) error {
+	id = strings.ToLower(strings.TrimSpace(id))
+	name = strings.TrimSpace(name)
+	pubKeyHex = strings.ToLower(strings.TrimSpace(pubKeyHex))
 	if id == "" || name == "" || address == "" || pubKeyHex == "" {
 		return errors.New("id, name, address and pubkey are required")
 	}
-	if len(pubKeyHex) != ed25519.PublicKeySize*2 {
-		return errors.New("pubkey must be 64 hex characters")
+	if len([]rune(name)) > 64 {
+		return errors.New("peer name too long (max 64)")
 	}
-	if _, err := hex.DecodeString(pubKeyHex); err != nil {
-		return errors.New("pubkey must be valid hex")
+	derived, err := NodeIDForPubKey(pubKeyHex)
+	if err != nil {
+		return err
 	}
+	if derived != id {
+		return fmt.Errorf("node id does not match public key (expected %s)", derived)
+	}
+	if m.self != nil && id == m.self.ID {
+		return errors.New("cannot register this node as its own peer")
+	}
+	normalized, err := ValidatePeerAddress(address)
+	if err != nil {
+		return err
+	}
+	address = normalized
 	sum := sha256.Sum256([]byte(pubKeyHex))
-	_, err := m.db.ExecContext(ctx, `INSERT INTO nodes(id,name,address,token_hash,approved,status,pubkey,created_at) VALUES(?,?,?,?,'1','authorized',?,?)
+	_, err = m.db.ExecContext(ctx, `INSERT INTO nodes(id,name,address,token_hash,approved,status,pubkey,created_at) VALUES(?,?,?,?,'1','authorized',?,?)
 		ON CONFLICT(id) DO UPDATE SET name=excluded.name, address=excluded.address, token_hash=excluded.token_hash, pubkey=excluded.pubkey, approved='1'`,
 		id, name, address, sum[:], pubKeyHex, Now())
 	return err
@@ -177,8 +255,16 @@ func (m *Manager) List(ctx context.Context) ([]Peer, error) {
 
 // MarkSeen updates status, latency and pubkey after successful contact.
 func (m *Manager) MarkSeen(id, pubkey, status string, latencyMs int64) {
-	_, _ = m.db.Exec(`UPDATE nodes SET status=?, latency_ms=?, pubkey=CASE WHEN ?<>'' THEN ? ELSE pubkey END, last_seen=? WHERE id=?`,
+	_, _ = m.db.Exec(`UPDATE nodes SET status=?, latency_ms=?, pubkey=CASE WHEN COALESCE(pubkey,'')='' AND ?<>'' THEN ? ELSE pubkey END, last_seen=? WHERE id=?`,
 		status, latencyMs, pubkey, pubkey, Now(), id)
+}
+
+// MarkSeenVersion records the peer software version from its hello reply.
+func (m *Manager) MarkSeenVersion(id, version string) {
+	if version == "" || len(version) > 32 {
+		return
+	}
+	_, _ = m.db.Exec(`UPDATE nodes SET version=? WHERE id=?`, version, id)
 }
 
 // MarkUnavailable flags a peer as unreachable.
@@ -224,7 +310,9 @@ func (m *Manager) AllowInbound() bool {
 // ReleaseInbound frees an inbound slot.
 func (m *Manager) ReleaseInbound() {
 	m.mu.Lock()
-	m.inflight--
+	if m.inflight > 0 {
+		m.inflight--
+	}
 	m.mu.Unlock()
 }
 

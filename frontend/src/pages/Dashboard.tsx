@@ -2,7 +2,7 @@ import { useApi } from '../services/api'
 import NodeMap from '../components/NodeMap'
 import { useSession } from '../stores/session'
 import { isDemoMode } from '../demo/flags'
-import { demoHealth, demoSync } from '../demo/data'
+import { demoHealth, demoLibrary, demoSync } from '../demo/data'
 
 interface Health { status: string; version: string; node_id: string }
 
@@ -43,12 +43,12 @@ export default function Dashboard() {
         </article>
         <article className="metric-card">
           <div className="metric-label">Active sync operations</div>
-          <strong className="metric-value">{sync.loading ? '…' : activeOps.length}</strong>
+          <strong className="metric-value">{demo ? activeOps.length : sync.loading ? '…' : activeOps.length}</strong>
           <div className="metric-meta">{sync.error ?? 'durable queue'}</div>
         </article>
         <article className="metric-card">
           <div className="metric-label">Library materials</div>
-          <strong className="metric-value">{library.loading ? '…' : (library.data?.items.length ?? '—')}</strong>
+          <strong className="metric-value">{demo ? demoLibrary.length : library.loading ? '…' : (library.data?.items.length ?? '—')}</strong>
           <div className="metric-meta">{library.error ?? 'available on this node'}</div>
         </article>
       </section>

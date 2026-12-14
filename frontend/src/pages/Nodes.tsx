@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { api, useApi, type NodeRecord } from '../services/api'
 import { isDemoMode } from '../demo/flags'
 import { demoNodes } from '../demo/data'
+import { useSession } from '../stores/session'
 
 export default function Nodes() {
   const demo = isDemoMode()
@@ -10,6 +11,7 @@ export default function Nodes() {
   const [msg, setMsg] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const nodes = demo ? demoNodes : (data?.nodes ?? [])
+  const { node: self } = useSession()
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -43,6 +45,13 @@ export default function Nodes() {
         {msg && <p className="status-line ok">{msg}</p>}
         {err && <p className="status-line error">{err}</p>}
         <p className="status-line">Both nodes must register each other's ID and public key. Signatures are verified on every hello exchange.</p>
+        {!demo && self && (
+          <div className="identity-card">
+            <span className="section-kicker">This node — share with the other node</span>
+            <code>id: {self.id}</code>
+            <code>public key: {self.pubkey ?? '—'}</code>
+          </div>
+        )}
       </section>
       <section className="panel">
         <div className="panel-heading"><div><span className="section-kicker">Known nodes</span><h2>Network list</h2></div>{!demo && <button className="text-button" onClick={reload}>Refresh <span aria-hidden>↗</span></button>}</div>

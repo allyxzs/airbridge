@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from 'react'
+import { Navigate, useNavigate } from 'react-router-dom'
 import { useSession } from '../stores/session'
 
 export default function Login() {
-  const { signIn } = useSession()
+  const { signIn, user, loading } = useSession()
+  const navigate = useNavigate()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -14,6 +16,7 @@ export default function Login() {
     setError(null)
     try {
       await signIn(username, password)
+      navigate('/', { replace: true })
     } catch {
       setError('Sign-in failed. Check your credentials and the node availability.')
     } finally {
@@ -21,6 +24,7 @@ export default function Login() {
     }
   }
 
+  if (!loading && user) return <Navigate to="/" replace />
   return (
     <main className="login-wrap">
       <form className="login-card" onSubmit={submit}>

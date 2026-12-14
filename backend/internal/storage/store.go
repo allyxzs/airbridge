@@ -8,9 +8,11 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"mime"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -30,6 +32,7 @@ type Blob struct {
 	Path      string
 	Priority  int
 	Protected bool
+	OwnerID   string
 	CreatedAt string
 	LastUsed  string
 }
@@ -40,6 +43,10 @@ type Store struct {
 	root    string
 	maxSize int64
 	quotaMB int64
+	// mu serializes the commit section (dedup check, quota eviction,
+	// rename, insert) so concurrent puts of the same content cannot
+	// delete each other's file.
+	mu sync.Mutex
 }
 
 // New builds a store rooted at dir.
@@ -48,7 +55,25 @@ func New(db *sql.DB, dir string, maxSize, quotaMB int64) *Store {
 }
 
 // Put streams content, verifies SHA-256, commits atomically and deduplicates.
-func (s *Store) Put(r io.Reader, mime string) (Blob, error) {
+func (s *Store) Put(r io.Reader, mimeType string) (Blob, error) {
+	return s.put(r, mimeType, "", "")
+}
+
+// PutOwned is Put with the uploading user recorded as blob owner.
+func (s *Store) PutOwned(r io.Reader, mimeType, owner string) (Blob, error) {
+	return s.put(r, mimeType, owner, "")
+}
+
+// PutExpected stores content only if it hashes to wantSHA; mismatched
+// transfers are discarded instead of polluting the store.
+func (s *Store) PutExpected(r io.Reader, mimeType, owner, wantSHA string) (Blob, error) {
+	return s.put(r, mimeType, owner, strings.ToLower(wantSHA))
+}
+
+func (s *Store) put(r io.Reader, mimeType, owner, wantSHA string) (Blob, error) {
+	if s.maxSize <= 0 {
+		return Blob{}, ErrTooLarge
+	}
 	if err := os.MkdirAll(s.root, 0o700); err != nil {
 		return Blob{}, err
 	}
@@ -68,36 +93,55 @@ func (s *Store) Put(r io.Reader, mime string) (Blob, error) {
 		tmp.Close()
 		return Blob{}, ErrTooLarge
 	}
-	tmp.Close()
+	if err := tmp.Close(); err != nil {
+		return Blob{}, err
+	}
 	sum := hex.EncodeToString(h.Sum(nil))
+	if wantSHA != "" && sum != wantSHA {
+		return Blob{}, ErrHashMismatch
+	}
+	mimeType = SanitizeMime(mimeType)
 
-	// Deduplication: existing content is kept and metadata refreshed.
-	var existing string
-	err = s.db.QueryRow("SELECT path FROM blobs WHERE sha256=?", sum).Scan(&existing)
-	if err == nil {
-		if _, err := s.db.Exec("UPDATE blobs SET last_accessed=? WHERE sha256=?", Now(), sum); err != nil {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	dir := filepath.Join(s.root, sum[:2])
+	dst := filepath.Join(dir, sum)
+
+	// Deduplication: existing content is kept and metadata refreshed. If
+	// the file vanished or was truncated, restore it from this upload
+	// instead of reporting success for content that cannot be served.
+	if existing, err := s.Get(sum); err == nil {
+		if st, statErr := os.Stat(existing.Path); statErr != nil || st.Size() != existing.Size {
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				return Blob{}, err
+			}
+			if err := os.Rename(tmp.Name(), dst); err != nil {
+				return Blob{}, err
+			}
+			if _, err := s.db.Exec("UPDATE blobs SET path=?, size=?, last_accessed=? WHERE sha256=?", dst, n, Now(), sum); err != nil {
+				return Blob{}, err
+			}
+		} else if _, err := s.db.Exec("UPDATE blobs SET last_accessed=? WHERE sha256=?", Now(), sum); err != nil {
 			return Blob{}, err
 		}
 		return s.Get(sum)
-	}
-	if !errors.Is(err, sql.ErrNoRows) {
+	} else if !errors.Is(err, ErrNotFound) {
 		return Blob{}, err
 	}
 
 	if err := s.enforceQuota(n); err != nil {
 		return Blob{}, err
 	}
-	dir := filepath.Join(s.root, sum[:2])
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return Blob{}, err
 	}
-	dst := filepath.Join(dir, sum)
 	if err := os.Rename(tmp.Name(), dst); err != nil {
 		return Blob{}, err
 	}
-	_, err = s.db.Exec(`INSERT INTO blobs(sha256,size,mime,path,priority,created_at,last_accessed) VALUES(?,?,?,?,0,?,?)
+	_, err = s.db.Exec(`INSERT INTO blobs(sha256,size,mime,path,priority,owner_id,created_at,last_accessed) VALUES(?,?,?,?,0,?,?,?)
 		ON CONFLICT(sha256) DO UPDATE SET last_accessed=excluded.last_accessed`,
-		sum, n, mime, dst, Now(), Now())
+		sum, n, mimeType, dst, owner, Now(), Now())
 	if err != nil {
 		os.Remove(dst)
 		return Blob{}, err
@@ -105,12 +149,27 @@ func (s *Store) Put(r io.Reader, mime string) (Blob, error) {
 	return s.Get(sum)
 }
 
+// SanitizeMime normalizes a client-supplied content type and downgrades
+// types that would execute in the browser (stored XSS) to a download.
+func SanitizeMime(mimeType string) string {
+	mt, _, err := mime.ParseMediaType(strings.TrimSpace(mimeType))
+	if err != nil || mt == "" {
+		return "application/octet-stream"
+	}
+	switch mt {
+	case "text/html", "application/xhtml+xml", "image/svg+xml",
+		"text/javascript", "application/javascript", "text/x-html":
+		return "application/octet-stream"
+	}
+	return mt
+}
+
 // Get returns blob metadata.
 func (s *Store) Get(sha string) (Blob, error) {
 	var b Blob
 	var protected int
-	err := s.db.QueryRow(`SELECT sha256,size,mime,COALESCE(path,''),priority,COALESCE(protected,0),created_at,last_accessed FROM blobs WHERE sha256=?`, sha).
-		Scan(&b.SHA256, &b.Size, &b.Mime, &b.Path, &b.Priority, &protected, &b.CreatedAt, &b.LastUsed)
+	err := s.db.QueryRow(`SELECT sha256,size,mime,COALESCE(path,''),priority,COALESCE(protected,0),COALESCE(owner_id,''),created_at,last_accessed FROM blobs WHERE sha256=?`, sha).
+		Scan(&b.SHA256, &b.Size, &b.Mime, &b.Path, &b.Priority, &protected, &b.OwnerID, &b.CreatedAt, &b.LastUsed)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Blob{}, ErrNotFound
 	}
@@ -124,8 +183,10 @@ func (s *Store) OpenPath(sha string) (*os.File, string, int64, error) {
 	if err != nil {
 		return nil, "", 0, err
 	}
-	// Defense in depth: the stored path must stay inside the store root.
-	if !strings.HasPrefix(b.Path, s.root) {
+	// Defense in depth: the stored path must stay inside the store root
+	// (a sibling like blobs-evil must not pass a prefix check, and
+	// symlinks must not escape either).
+	if !s.insideRoot(b.Path) {
 		return nil, "", 0, ErrNotFound
 	}
 	f, err := os.Open(b.Path)
@@ -133,6 +194,25 @@ func (s *Store) OpenPath(sha string) (*os.File, string, int64, error) {
 		return nil, "", 0, ErrNotFound
 	}
 	return f, b.Mime, b.Size, nil
+}
+
+func (s *Store) insideRoot(p string) bool {
+	root, err := filepath.Abs(s.root)
+	if err != nil {
+		return false
+	}
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return false
+	}
+	if resolved, err := filepath.EvalSymlinks(abs); err == nil {
+		abs = resolved
+		if resolvedRoot, err := filepath.EvalSymlinks(root); err == nil {
+			root = resolvedRoot
+		}
+	}
+	rel, err := filepath.Rel(root, abs)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 // Touch refreshes last_accessed for LRU accounting.
@@ -146,13 +226,23 @@ func (s *Store) SetProtection(sha string, protected bool) error {
 	if protected {
 		v = 1
 	}
-	_, err := s.db.Exec("UPDATE blobs SET protected=? WHERE sha256=?", v, sha)
+	res, err := s.db.Exec("UPDATE blobs SET protected=? WHERE sha256=?", v, sha)
+	if err == nil {
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrNotFound
+		}
+	}
 	return err
 }
 
 // SetPriority orders eviction preference (higher survives longer).
 func (s *Store) SetPriority(sha string, priority int) error {
-	_, err := s.db.Exec("UPDATE blobs SET priority=? WHERE sha256=?", priority, sha)
+	res, err := s.db.Exec("UPDATE blobs SET priority=? WHERE sha256=?", priority, sha)
+	if err == nil {
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrNotFound
+		}
+	}
 	return err
 }
 
@@ -166,6 +256,10 @@ func (s *Store) UsedBytes() int64 {
 // enforceQuota evicts LRU unprotected blobs until the new blob fits.
 func (s *Store) enforceQuota(incoming int64) error {
 	quota := s.quotaMB * 1024 * 1024
+	if quota <= 0 || incoming > quota {
+		// It can never fit: fail without evicting the whole store first.
+		return ErrQuotaFull
+	}
 	for s.UsedBytes()+incoming > quota {
 		victim, err := s.lruVictim()
 		if err != nil {
@@ -180,7 +274,7 @@ func (s *Store) enforceQuota(incoming int64) error {
 
 func (s *Store) lruVictim() (string, error) {
 	var sha string
-	err := s.db.QueryRow(`SELECT sha256 FROM blobs WHERE COALESCE(protected,0)=0 ORDER BY priority ASC,last_accessed ASC LIMIT 1`).Scan(&sha)
+	err := s.db.QueryRow(`SELECT sha256 FROM blobs WHERE COALESCE(protected,0)=0 AND NOT EXISTS (SELECT 1 FROM library_items WHERE blob_sha256=blobs.sha256) ORDER BY priority ASC,last_accessed ASC LIMIT 1`).Scan(&sha)
 	return sha, err
 }
 
@@ -196,7 +290,7 @@ func (s *Store) Delete(sha string) error {
 	if _, err := s.db.Exec("DELETE FROM blobs WHERE sha256=?", sha); err != nil {
 		return err
 	}
-	if p := b.Path; strings.HasPrefix(p, s.root) {
+	if p := b.Path; s.insideRoot(p) {
 		_ = os.Remove(p)
 		dir := filepath.Dir(p)
 		if empty, _ := dirEmpty(dir); empty && dir != s.root {
@@ -208,6 +302,12 @@ func (s *Store) Delete(sha string) error {
 
 // Verify re-hashes stored content to detect corruption; returns mismatched hashes.
 func (s *Store) Verify(limit int) ([]string, error) {
+	if limit < 1 {
+		limit = 1
+	}
+	if limit > 10000 {
+		limit = 10000
+	}
 	rows, err := s.db.Query("SELECT sha256,path FROM blobs ORDER BY last_accessed ASC LIMIT ?", limit)
 	if err != nil {
 		return nil, err
@@ -218,6 +318,10 @@ func (s *Store) Verify(limit int) ([]string, error) {
 		var sha, path string
 		if err := rows.Scan(&sha, &path); err != nil {
 			return bad, err
+		}
+		if !s.insideRoot(path) {
+			bad = append(bad, sha)
+			continue
 		}
 		f, err := os.Open(path)
 		if err != nil {
@@ -249,8 +353,14 @@ func (s *Store) RemoveOrphans() (int, error) {
 			return err
 		}
 		base := filepath.Base(p)
-		if len(base) != 64 {
-			return nil // temp files are cleaned separately
+		if len(base) != 64 || len(filepath.Base(filepath.Dir(p))) != 2 {
+			return nil // only shard files; temp files are cleaned separately
+		}
+		if d.Type()&os.ModeSymlink != 0 {
+			return nil
+		}
+		if info, err := d.Info(); err != nil || time.Since(info.ModTime()) < time.Hour {
+			return nil // possibly an in-flight commit; leave young files alone
 		}
 		var n int
 		if err := s.db.QueryRow("SELECT count(*) FROM blobs WHERE sha256=?", base).Scan(&n); err != nil {

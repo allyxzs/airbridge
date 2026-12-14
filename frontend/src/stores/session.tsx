@@ -50,7 +50,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     try {
-      if (user) await purgeUser(user.id)
+      if (user) await purgeUser(user.id).catch(() => {})
       await api.logout()
     } finally {
       setUser(null)

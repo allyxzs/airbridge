@@ -61,12 +61,23 @@ func main() {
 	}
 
 	node.PeerClient.StartHeartbeat(ctx, func(peerID string, entries []network.CatalogEntry) {
-		store := node.Store
-		for _, e := range entries {
-			_, _ = node.DB.Exec(`INSERT INTO peer_catalog(peer_id,sha256,size,seen_at) VALUES(?,?,?,?)
-				ON CONFLICT(peer_id,sha256) DO UPDATE SET seen_at=excluded.seen_at`, peerID, e.SHA256, e.Size, database.Now())
+		// Replace the peer's catalog wholesale so material the peer
+		// unpublished disappears here too.
+		tx, err := node.DB.Begin()
+		if err != nil {
+			return
 		}
-		_ = store
+		defer tx.Rollback()
+		if _, err := tx.Exec(`DELETE FROM peer_catalog WHERE peer_id=?`, peerID); err != nil {
+			return
+		}
+		for _, e := range network.SanitizeCatalog(entries) {
+			if _, err := tx.Exec(`INSERT INTO peer_catalog(peer_id,sha256,size,seen_at) VALUES(?,?,?,?)`,
+				peerID, e.SHA256, e.Size, database.Now()); err != nil {
+				return
+			}
+		}
+		_ = tx.Commit()
 	})
 
 	server := &http.Server{
@@ -96,7 +107,10 @@ func main() {
 		logger.Error("server stopped", "error", err)
 		os.Exit(1)
 	}
-	<-done
+	select {
+	case <-done:
+	case <-time.After(20 * time.Second):
+	}
 	logger.Info("node stopped cleanly")
 }
 

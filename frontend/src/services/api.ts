@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
+import { isDemoMode } from '../demo/flags'
 
-const BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? ''
+export const BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? ''
+export const apiUrl = (path: string) => `${BASE}${path}`
 
 export class ApiError extends Error {
   status: number
@@ -35,12 +37,18 @@ export interface Paged<T> {
 }
 
 /** Small data hook with loading, error and manual reload. */
-export function useApi<T>(path: string, deps: unknown[] = []): Paged<T> {
+export function useApi<T>(path: string, deps: unknown[] = [], enabled = true): Paged<T> {
   const [data, setData] = useState<T | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [tick, setTick] = useState(0)
   useEffect(() => {
+    // Demo mode renders labeled illustrative data and must not call the API
+    // (on GitHub Pages there is no backend; the calls only produced 404s).
+    if (!enabled || isDemoMode()) {
+      setLoading(false)
+      return
+    }
     let alive = true
     setLoading(true)
     request<T>(path)
@@ -59,7 +67,7 @@ export function useApi<T>(path: string, deps: unknown[] = []): Paged<T> {
       alive = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, tick, ...deps])
+  }, [path, tick, enabled, ...deps])
   const reload = useCallback(() => setTick((t) => t + 1), [])
   return { data, error, loading, reload }
 }
@@ -87,6 +95,7 @@ export const api = {
   syncHistory: () => api.get<{ history: HistoryEntry[] }>('/api/v1/sync/history'),
   enqueueFetch: (peer_id: string, sha256: string) => api.post<{ id: string }>('/api/v1/sync', { kind: 'fetch', payload: { peer_id, sha256 }, priority: 1 }),
   cancelSync: (id: string) => api.post(`/api/v1/sync/${id}/cancel`),
+  peerCatalog: () => api.get<{ entries: PeerCatalogEntry[] }>('/api/v1/peer-catalog'),
   messages: (channel: string) => api.get<{ messages: Message[] }>(`/api/v1/messages/${encodeURIComponent(channel)}`),
   postMessage: (channel: string, body: string) => api.post('/api/v1/messages', { channel, body }),
   announcements: () => api.get<{ announcements: Announcement[] }>('/api/v1/announcements'),
@@ -101,7 +110,8 @@ export const api = {
 }
 
 export interface User { id: string; username: string; role: string }
-export interface NodeInfo { id: string; name: string; version: string }
+export interface NodeInfo { id: string; name: string; version: string; pubkey?: string }
+export interface PeerCatalogEntry { peer_id: string; peer_name: string; sha256: string; size: number; seen_at: string; stored_locally: boolean }
 export interface NodeRecord { id: string; name: string; address: string; pubkey: string; approved: boolean; status: string; latency_ms: number; version: string; last_seen: string }
 export interface LibraryItem { id: string; title: string; description: string; category: string; tags: string; version: string; available_offline: boolean; sha256: string; visibility: string }
 export interface SyncOperation { id: string; kind: string; payload: string; priority: number; status: string; attempts: number; last_error: string; created_at: string; updated_at: string }

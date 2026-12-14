@@ -1,5 +1,5 @@
 import { useState, type ChangeEvent } from 'react'
-import { api, useApi, type LibraryItem } from '../services/api'
+import { api, apiUrl, useApi, type LibraryItem } from '../services/api'
 import { isDemoMode } from '../demo/flags'
 import { demoLibrary } from '../demo/data'
 
@@ -25,7 +25,8 @@ export default function Library() {
       if (!res.ok) throw new Error(`Upload failed (${res.status})`)
       const { sha256 } = (await res.json()) as { sha256: string }
       const visibility = window.confirm('OK = public within the community · Cancel = private to you') ? 'community' : 'private'
-      const title = window.prompt('Material title', file.name) ?? file.name
+      const title = window.prompt('Material title', file.name)
+      if (title === null) { setErr('Upload stored but not registered (title cancelled).'); return }
       await api.addLibrary({ title, blob_sha256: sha256, visibility })
       setOk('Material stored and registered in the library.')
       reload()
@@ -69,7 +70,7 @@ export default function Library() {
                 <small>{item.category || 'general'} · v{item.version} · {item.visibility} · {item.available_offline ? 'available offline' : 'linked'}</small>
               </span>
               {!demo && (
-                <a className="download-count" href={`/api/v1/blobs/${item.sha256}`} download>
+                <a className="download-count" href={apiUrl(`/api/v1/blobs/${item.sha256}`)} download>
                   download
                 </a>
               )}
