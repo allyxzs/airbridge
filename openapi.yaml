@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: AirBridge Node API
-  version: 9.5.0
+  version: 10.0.0
   description: Local API for one AirBridge community node. Session cookie authentication unless noted.
 servers:
   - url: http://localhost:8080
@@ -62,5 +62,9 @@ paths:
     post: { summary: Issue the next ticket number, security: [{ cookieAuth: [] }], responses: { '201': { description: Issued } } }
   /api/v1/queues/{id}/call:
     post: { summary: Call the next waiting ticket (admin/operator), security: [{ cookieAuth: [] }], responses: { '200': { description: Called }, '404': { description: No waiting tickets } } }
+  /api/v1/peer-catalog:
+    get: { summary: Material advertised by authorized peers (fetch candidates), security: [{ cookieAuth: [] }], responses: { '200': { description: Catalog entries } } }
+  /peer/blobs/{sha256}:
+    get: { summary: Signed peer download of community material (Ed25519 headers, replay-protected), responses: { '200': { description: Blob bytes }, '401': { description: Unsigned, unapproved or replayed } } }
   /api/peer/hello:
     post: { summary: Ed25519-signed peer handshake + catalog exchange (no session; peer-authorized), responses: { '200': { description: Signed reply }, '401': { description: Unauthorized peer } } }

@@ -1,5 +1,69 @@
 # Changelog
 
+## [10.0.0] - 2026-12-14
+
+### Fixed
+
+- Peer transfer actually works: the signed hello now returns the community
+  catalog (it was always empty) and `GET /peer/blobs/{sha256}` serves
+  community material to approved peers signing the request with Ed25519
+  (nonce + timestamp, replay-rejected). It previously answered 503, so no
+  fetch could ever complete. Private/unregistered blobs are never advertised
+  or served to peers.
+- Hello replies are bound to the registered peer identity (node id + public
+  key), peer registration validates that the id derives from the public key
+  and that the address is a sane http(s) base URL, and `/healthz` + the Nodes
+  screen now expose this node's id and public key for registration.
+- Login now navigates to the dashboard (it authenticated and stayed on the
+  login screen). Demo mode no longer calls the API.
+- Private material is private: other users cannot download it or re-register
+  it as community (blob ownership, migration 003); uploaded HTML/SVG is served
+  as an attachment download, not as a page (stored XSS).
+- Storage: dedup restores a missing/truncated file, an upload larger than the
+  quota fails without evicting everything first, eviction never removes
+  library-referenced or protected content, path checks reject sibling-prefix
+  and symlink escapes, orphan cleanup only removes old shard files.
+- Sync engine: unknown kinds are rejected instead of silently COMPLETED,
+  replicate requires the blob locally, fetch of an already-stored blob
+  completes without a peer, transfers verify the hash before commit,
+  duplicate active fetches deduplicate, claims are atomic with bounded
+  concurrency, cancellations are not overwritten, attempts persist.
+- Auth: session tokens are hashed at rest (legacy sessions upgrade in
+  place), long passphrases beyond bcrypt's 72 bytes work, usernames are
+  validated/trimmed, concurrent first setups cannot both create admins,
+  disabled accounts are revealed only after a correct password, sessions are
+  capped and expired ones cleaned.
+- Community services: ticket numbers are allocated transactionally with a
+  unique index (duplicates repaired by migration), calling the next ticket
+  finishes the previous one, unknown queues return 404, service directory
+  upserts update instead of duplicating, channel names and announcement
+  priority/category are validated and normalized.
+- Config values are clamped to safe ranges (a negative session TTL or zero
+  heartbeat no longer breaks the node); `AIRBRIDGE_SEED_PEERS` removed.
+- Beacon announces on the configured port and signs port + timestamp
+  (replay defense); a corrupt `node.key` errors instead of silently minting
+  a new identity; heartbeat contacts peers immediately and records versions.
+- Strict JSON decoding (unknown fields, trailing data, 413 on oversize),
+  LIKE wildcards escaped in library search, favorites validate visibility,
+  plain OPTIONS is no longer swallowed by CORS, rate-limiter buckets are
+  swept, WebSocket broadcast no longer stalls on one slow client.
+- Frontend offline queue flushes in creation order, drops permanently
+  rejected operations instead of blocking forever, respects the API base URL
+  and cannot flush twice concurrently; service worker never caches peer or
+  metrics traffic.
+
+### Added
+
+- Peer catalog in the Sync center (`GET /api/v1/peer-catalog`) with one-tap
+  fetch; unreachable-node fetches fall into the offline queue.
+- Own-identity card on the Nodes screen; `make verify`; committed `go.sum`.
+
+### Improved
+
+- React 19, React Router 7, Vite 8, plugin-react 6, Playwright 1.66;
+  go-sqlite3 1.14.55, x/crypto 0.61, x/net 0.65. Keyboard focus visible and
+  reduced-motion support. README rewritten in pt-BR with real screenshots.
+
 ## [9.5.0] - 2026-12-03
 
 ### Fixed

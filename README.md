@@ -1,119 +1,153 @@
-# AirBridge v9.5.0
+# AirBridge v10.0.0
 
-> Community network infrastructure — local knowledge, communication and authorized peer transfer that survives without the internet.
+> Infraestrutura de rede comunitária — conhecimento local, comunicação e
+> transferência autorizada entre pares que sobrevive sem internet.
 
 <div align="center">
-  <img src="assets/airbridge-mark.svg" width="104" alt="AirBridge logo" /><br /><br />
-  <img src="assets/banner.svg" width="920" alt="AirBridge v9.5.0 banner" /><br /><br />
-  <img src="https://img.shields.io/badge/version-v9.5.0-ff6f59?style=flat-square&labelColor=10303f" alt="Version" />
-  <img src="https://img.shields.io/badge/backend-Go%201.27-3fd0c9?style=flat-square&labelColor=10303f" alt="Go backend" />
-  <img src="https://img.shields.io/badge/frontend-React%20%2B%20TS%20%2B%20Vite-f4b860?style=flat-square&labelColor=10303f" alt="Frontend" />
-  <img src="https://img.shields.io/badge/storage-SQLite%20%2B%20content%20store-ede4d3?style=flat-square&labelColor=10303f" alt="Storage" />
-  <img src="https://img.shields.io/badge/license-MIT-ede4d3?style=flat-square&labelColor=10303f" alt="MIT" />
+  <img src="assets/airbridge-mark.svg" width="104" alt="Logo do AirBridge" /><br /><br />
+  <img src="docs/assets/cover.png" width="920" alt="Painel real de um nó AirBridge v10 com um par online" /><br /><br />
+  <img src="https://img.shields.io/badge/vers%C3%A3o-v10.0.0-ff6f59?style=flat-square&labelColor=10303f" alt="Versão" />
+  <img src="https://img.shields.io/badge/backend-Go%201.27-3fd0c9?style=flat-square&labelColor=10303f" alt="Backend Go" />
+  <img src="https://img.shields.io/badge/frontend-React%2019%20%2B%20TS%20%2B%20Vite-f4b860?style=flat-square&labelColor=10303f" alt="Frontend" />
+  <img src="https://img.shields.io/badge/armazenamento-SQLite%20%2B%20blobs%20SHA--256-ede4d3?style=flat-square&labelColor=10303f" alt="Armazenamento" />
+  <img src="https://img.shields.io/github/actions/workflow/status/allyxzs/airbridge/backend.yml?style=flat-square&label=CI&labelColor=10303f" alt="CI" />
+  <img src="https://img.shields.io/badge/licen%C3%A7a-MIT-ede4d3?style=flat-square&labelColor=10303f" alt="MIT" />
 </div>
 
-## The problem
+## O problema
 
-When the internet is slow, metered or absent, communities lose access to learning materials, local services and each other. AirBridge keeps an independent local layer alive: every node stores content, runs services and exchanges authorized data with nearby nodes — all without depending on external connectivity.
+Quando a internet é lenta, medida ou ausente, a comunidade perde acesso a
+material de estudo, serviços locais e uns aos outros. O AirBridge mantém uma
+camada local independente: cada nó guarda conteúdo, roda serviços e troca
+dados autorizados com nós próximos — sem depender de conectividade externa.
 
-## What changed in v9.5
+![Demonstração real: painel, sincronização, biblioteca, nós e filas](docs/assets/demo.gif)
 
-Version 9.5.0 fixes the remaining backend test failures reported after v9. Authenticated API tests now use the router so session context and path parameters are populated. Setup status tests decode the documented `setup_required` field, library and message request structs declare explicit JSON names, malformed JSON produces one structured error response, and oversized request bodies map to HTTP 413. The service worker cache namespace is refreshed for this release.
+## O que mudou na v10
 
-## What changed in v9
+A transferência entre pares passou a funcionar de ponta a ponta: o hello
+assinado devolve o catálogo de material da comunidade (antes vinha vazio) e o
+download entre pares serve o material para pares aprovados que assinam a
+requisição com Ed25519 (antes respondia 503 — nenhum fetch completava).
+Material privado nunca é anunciado nem servido a pares, e também não pode ser
+baixado nem republicado por outro usuário. Entram ainda: catálogo de pares no
+centro de sincronização com fetch em um toque (e fila offline quando o nó não
+responde), sessões com hash no banco, senhas longas além do limite do bcrypt,
+cota que não despeja a biblioteca, senhas de fila sem número duplicado,
+configuração tolerante a valores inválidos, beacon assinado na porta
+configurada — e o login, que autenticava mas não saía da tela, agora navega
+para o painel. Detalhes em `CHANGELOG.md` e `docs/upgrade-v9.5-to-v10.md`.
 
-Version 9.0.0 fixes the failing queue integration test by exercising queue routes through the authenticated HTTP router. The storage quota test now uses an eviction scenario that can fit within the configured 1 MiB quota, and orphan cleanup initializes a missing store directory safely. The vulnerable Gorilla WebSocket version is replaced with the upstream commit version marked fixed by the Go vulnerability database.
+| Sincronização e catálogo de pares | Biblioteca offline |
+|---|---|
+| ![Centro de sincronização real](docs/assets/sync.png) | ![Biblioteca real](docs/assets/library.png) |
+| **Nós e identidade** | **Filas de atendimento** |
+| ![Tela de nós real](docs/assets/nodes.png) | ![Filas reais](docs/assets/queues.png) |
 
-## What changed in v8
-
-Version 8.0.0 resolves the exact backend and Docker compilation errors reported from v7: unused imports, the quota integer width mismatch, Ed25519 message types, missing request/response variables, and JSON decoder error handling. It also keeps the v7 WebSocket lifecycle fixes and deterministic frontend install. The release metadata and service worker cache now use v8.
-
-## What changed in v7
-
-Version 7.0.0 fixes the strict TypeScript parse failure, missing sync clock reference, missing owner-cache method, and broken heartbeat wiring. It restores the WebSocket hub with serialized writes, ping/pong liveness checks and bounded read/write deadlines. Docker and CI now use a committed npm lockfile, deterministic frontend installs, aligned Go toolchains, explicit build/test stages and more useful failure diagnostics. The service-worker cache is versioned to replace stale v6 shells.
-
-## What changed in v6
-
-The v6.0.0 release pins the backend image and CI to Go 1.27.4 with matching Alpine 3.24 stages. It also updates the GitHub Actions to Node 24 compatible releases and makes Docker build output show compiler and dependency details when a build fails.
-
-## What changed in v5
-
-The v5.0.0 upgrade fixes strict TypeScript compilation, refreshes the Go and Node toolchains and adds an operational diagnostics screen for live health, database readiness, response timing and offline shell status. A support report can be copied from the screen without exposing credentials.
-
-## What changed in v4
-
-The v4.0.0 correction fixes two Docker workflow blockers: the frontend image now builds from a checkout without a generated lockfile, and the three-node Compose example resolves the backend build context from `../backend`. CI now emits service state and container logs on failure, and the app, API, and offline cache identify themselves as v4. Existing databases remain compatible; this release introduces no schema migration.
-
-## What changed in v3
-
-The v2 release shipped modules but failed CI on reproducible dependency files and kept most logic in one file. v3 turns AirBridge into a modular system: a refactored Go backend (auth, storage, network, sync, services, api packages), a **real peer transfer engine** with Ed25519-signed handshakes, a durable sync state machine (PENDING→CONNECTING→TRANSFERRING→VERIFYING→COMPLETED with RETRYING/FAILED/CANCELLED), versioned SQLite migrations that preserve v2 data, a hardened security layer (rate limiting, CORS allow-list, resource-level authorization) and a rebuilt frontend with nine connected screens, theming and offline queueing.
-
-![Network flow](assets/network-flow.svg)
-
-## Architecture
+## Como funciona
 
 ```mermaid
 flowchart LR
-  UI[React PWA] <-->|REST + WebSocket| Node[Go node]
-  Node --> SQLite[(SQLite + migrations)]
-  Node --> Blobs[SHA-256 content store]
-  Node --> Queue[Durable sync engine]
-  Node <-->|signed hello + catalog| Peer[Authorized peers]
-  Beacon[UDP LAN beacon] --> Node
+  UI[PWA React] <-->|REST + WebSocket| Node[Nó Go]
+  Node --> SQLite[(SQLite + migrações)]
+  Node --> Blobs[Blobs SHA-256]
+  Node --> Queue[Fila durável de sync]
+  Node <-->|hello assinado + catálogo + fetch assinado| Peer[Pares autorizados]
+  Beacon[Beacon UDP na LAN] --> Node
 ```
 
-Peer communication is application-level: authenticated with per-node Ed25519 identities (challenge-response on every hello), not IP mesh routing, and AirBridge never claims to provide internet access. Discovery uses a signed UDP LAN beacon plus manual peer registration for restrictive networks.
+A comunicação entre pares é em nível de aplicação: identidade Ed25519
+persistente por nó, desafio-resposta em cada hello, download assinado com
+nonce + timestamp (replay rejeitado) e verificação SHA-256 antes de gravar.
+Não é roteamento mesh de IP e o AirBridge nunca promete acesso à internet.
+A descoberta usa beacon UDP assinado na LAN + registro manual de pares para
+redes restritivas (os dois nós registram um ao outro: id + chave pública +
+endereço, mostrados na tela **Nodes**).
 
-### Highlights
+### Destaques
 
-- **Identity:** persistent Ed25519 node key; ID derived from the public key.
-- **Transfers:** real peer-to-pull `fetch` operations; content verified by SHA-256 before completion; resumable downloads via HTTP ranges.
-- **Storage:** deduplication, LRU eviction with protected/essential content, quota, integrity verification, orphan cleanup.
-- **Sync engine:** persistent queue, exponential backoff, attempt limits, cancellation, restart recovery, history.
-- **Community services:** messages with moderation, priority announcements, service directory and offline ticket queues.
-- **Security:** bcrypt, HttpOnly/SameSite cookies, RBAC (admin/operator/moderator/user/visitor), rate limiting, strict CORS/CSP, peer allow-list with signature verification.
-- **Observability:** `/healthz`, `/readyz`, Prometheus metrics, structured JSON logs, audit trail.
-- **Frontend:** dashboard, nodes, library, sync, messages, announcements, services, queues, diagnostics + login/setup; light & dark themes; PWA shell with safe service worker.
+- **Identidade:** chave Ed25519 persistente; o ID deriva da chave pública e o
+  registro valida essa relação.
+- **Transferências:** fetch real entre pares com catálogo, fila durável
+  (PENDING→CONNECTING→TRANSFERRING→VERIFYING→COMPLETED, com
+  RETRYING/FAILED/CANCELLED), backoff exponencial, deduplicação e recuperação
+  após reinício.
+- **Armazenamento:** deduplicação por hash, dono do material, cota com
+  despejo LRU que poupa conteúdo protegido e da biblioteca, restauração de
+  arquivo perdido no re-upload, verificação de integridade.
+- **Serviços da comunidade:** mensagens com moderação, avisos por prioridade,
+  diretório de serviços e filas de senhas — tudo offline.
+- **Segurança:** bcrypt (com senhas longas), cookies HttpOnly/SameSite,
+  sessões com hash, RBAC (admin/operator/moderator/user/visitor), rate
+  limiting, CORS/CSP estritos, material privado invisível para outros
+  usuários e para pares.
+- **Observabilidade:** `/healthz` (com id e chave pública), `/readyz`,
+  métricas Prometheus, logs JSON estruturados e trilha de auditoria.
+- **Frontend:** painel, nós, biblioteca, sincronização, mensagens, avisos,
+  serviços, filas e diagnóstico; temas claro/escuro; PWA com service worker
+  que nunca cacheia API nem tráfego de pares; fila offline no navegador.
 
-## Quick start
+## Começando
 
-Requirements: Go 1.27.4+, Node 24+, or Docker with Compose.
+Requisitos: Go 1.27.4+, Node 24+ ou Docker com Compose.
 
 ```bash
-# Full stack (backend + UI through the proxy)
+# Stack completa (backend + interface pelo proxy)
 docker compose up --build
-# UI: http://localhost:8088 — first visit opens administrator setup
+# Interface: http://localhost:8088 — a primeira visita abre o setup do admin
 
-# Local development
+# Desenvolvimento local
 cd backend  && AIRBRIDGE_HTTP_ADDR=:8080 go run ./cmd/airbridge
 cd frontend && npm install && npm run dev
+
+# Verificação completa
+make verify
 ```
 
-The first-run setup flow creates the administrator locally; no default credentials exist anywhere in the code or docs. See `.env.example` for configuration.
+O setup inicial cria o administrador localmente; não existem credenciais
+padrão em código ou documentação. Configuração em `.env.example`.
 
-## Three-node demonstration
+## Demonstração com três nós
 
 ```bash
 docker compose -f examples/three-node-compose.yml up --build
-# nodes on :8081 :8082 :8083 — register peers via the UI using each
-# node's ID + public key (GET /healthz) and its reachable address.
+# nós em :8081 :8082 :8083 — registre os pares pela interface usando o
+# id + chave pública de cada nó (GET /healthz) e o endereço alcançável.
 ```
 
-Broadcast discovery may not cross container bridges; manual peer registration is the reliable path and is fully supported.
+O broadcast de descoberta pode não atravessar bridges de contêiner; o registro
+manual é o caminho confiável e é totalmente suportado.
 
-## Public demonstration
+## Demonstração pública
 
-The GitHub Pages build serves the real React frontend in explicitly labeled demo mode with illustrative data: **https://allyxzs.github.io/airbridge/**. Pages hosts only the static demo — the Go backend and SQLite do not run there; real deployments use Docker, a self-hosted binary, or both.
+O build do GitHub Pages serve o frontend real em modo demo explicitamente
+rotulado, com dados ilustrativos: **https://allyxzs.github.io/airbridge/**.
+O Pages hospeda só a demo estática — o backend Go e o SQLite não rodam lá;
+implantações reais usam Docker, binário próprio ou os dois.
 
-## Documentation
+![Verificação no terminal](docs/assets/terminal.png)
 
-`ARCHITECTURE.md` (modules, data flow), `SECURITY.md` (threat model), `docs/migration-v2-to-v3.md` (legacy upgrade path), `docs/upgrade-v4-to-v5.md` (v5 runtime notes), `docs/operations.md` (backup/restore, graceful shutdown), `openapi.yaml` (API), `CHANGELOG.md` (release history), `DELIVERY_REPORT.md` (release contents and validation status).
+## Documentação
 
-## Limitations (honest boundary)
+`ARCHITECTURE.md` (módulos e fluxo de dados), `SECURITY.md` (modelo de
+ameaças), `docs/upgrade-v9.5-to-v10.md` (upgrade), `docs/operations.md`
+(backup/restauração), `openapi.yaml` (API), `CHANGELOG.md` (histórico) e
+`DELIVERY_REPORT.md` (conteúdo e validação da entrega).
 
-Peer exchange is application-level HTTP authenticated with Ed25519 — not libp2p transport and not IP mesh routing. There is no OS-level internet sharing/QoS, no full-text media transcription, and mDNS is represented by the signed UDP beacon (cross-subnet discovery needs manual peers). Frontend typecheck and production/demo builds were executed for this release. Backend compilation and container builds must still be confirmed in GitHub Actions; see `DELIVERY_REPORT.md` for the validated/unvalidated breakdown.
+## Limites honestos
 
-## License
+A troca entre pares é HTTP em nível de aplicação autenticado com Ed25519 —
+não é transporte libp2p nem roteamento mesh de IP. Não há compartilhamento de
+internet/QoS no sistema operacional nem transcrição de mídia; o mDNS é
+representado pelo beacon UDP assinado (descoberta entre sub-redes pede registro
+manual). Só material publicado como comunidade/público é anunciado e servido a
+pares. A v10 foi verificada localmente com testes Go (incl. `-race`), builds do
+frontend e um teste real de dois nós (catálogo, fetch assinado e download
+idêntico byte a byte); builds de contêiner e o CI completo são conferidos no
+GitHub Actions — veja `DELIVERY_REPORT.md`.
 
-MIT. AirBridge is not an emergency, medical or official weather system. Only distribute content and connectivity the community is authorized to share.
+## Licença
 
+MIT. O AirBridge não é sistema de emergência, médico ou meteorológico oficial.
+Distribua apenas conteúdo e conectividade que a comunidade está autorizada a
+compartilhar.
