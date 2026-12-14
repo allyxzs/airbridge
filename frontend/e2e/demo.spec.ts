@@ -1,6 +1,5 @@
 import { test, expect } from '@playwright/test'
 
-// Authored but not executed in this environment (no command execution).
 // Run with: npm ci && npx playwright install --with-deps chromium && npm run test:e2e
 
 test('demo mode shows banner and labeled demo data without login', async ({ page }) => {
@@ -28,4 +27,10 @@ test('library search filters the demo collection', async ({ page }) => {
   await page.getByLabel('Search library').fill('water')
   await expect(page.getByText('Water care for small communities')).toBeVisible()
   await expect(page.getByText('Reading practice — level 1')).toBeHidden()
+})
+
+test('demo sync center explains the peer catalog without a backend', async ({ page }) => {
+  await page.goto('/?demo=1#/sync')
+  await expect(page.getByText('Available from authorized peers')).toBeVisible()
+  await expect(page.getByText(/peer catalogs appear after a signed hello/)).toBeVisible()
 })

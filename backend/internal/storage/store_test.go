@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/allyxzs/airbridge/backend/internal/database"
 )
@@ -109,10 +110,16 @@ func TestDeleteRefusesProtected(t *testing.T) {
 
 func TestRemoveOrphansCleansUntrackedFiles(t *testing.T) {
 	s := testStore(t, 10)
-	if err := os.MkdirAll(s.root, 0o700); err != nil {
+	shard := filepath.Join(s.root, "de")
+	if err := os.MkdirAll(shard, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(s.root, "deadbeef"+strings.Repeat("0", 56)), []byte("orphan"), 0o600); err != nil {
+	orphan := filepath.Join(shard, "deadbeef"+strings.Repeat("0", 56))
+	if err := os.WriteFile(orphan, []byte("orphan"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-2 * time.Hour)
+	if err := os.Chtimes(orphan, old, old); err != nil {
 		t.Fatal(err)
 	}
 	n, err := s.RemoveOrphans()

@@ -25,7 +25,7 @@ func testManager(t *testing.T) *Manager {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return NewManager(db, id, "9.5.0", 8)
+	return NewManager(db, id, "10.0.0", 8)
 }
 
 func TestIdentityPersistsAcrossLoads(t *testing.T) {
@@ -68,8 +68,11 @@ func TestUpsertValidatesAndStores(t *testing.T) {
 	if err := m.Upsert(ctx, "", "peer", "http://x", "abc"); err == nil {
 		t.Fatal("empty id accepted")
 	}
-	goodKey := m.Self().PubKeyHex()
-	if err := m.Upsert(ctx, "11111111111111111111111111111111", "peer", "http://10.0.0.9:8080", goodKey); err != nil {
+	peer, err := LoadOrCreate(t.TempDir(), "peer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Upsert(ctx, peer.ID, "peer", "http://10.0.0.9:8080", peer.PubKeyHex()); err != nil {
 		t.Fatalf("valid upsert: %v", err)
 	}
 	if err := m.Upsert(ctx, "22222222222222222222222222222222", "bad", "http://x", "zz"); err == nil {

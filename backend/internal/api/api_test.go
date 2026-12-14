@@ -215,7 +215,7 @@ func TestSyncQueueEnqueueAndCancel(t *testing.T) {
 	s := testServer(t)
 	cookie := setupAndLogin(t, s)
 	handler := s.Handler()
-	body, _ := json.Marshal(map[string]any{"kind": "note", "payload": map[string]string{"x": "1"}, "priority": 0})
+	body, _ := json.Marshal(map[string]any{"kind": "fetch", "payload": map[string]string{"peer_id": "peer1", "sha256": strings.Repeat("a", 64)}, "priority": 0})
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", "/api/v1/sync", bytes.NewReader(body))
 	req.AddCookie(cookie)
@@ -231,7 +231,7 @@ func TestSyncQueueEnqueueAndCancel(t *testing.T) {
 	cancelReq.AddCookie(cookie)
 	handler.ServeHTTP(cancelRec, cancelReq)
 	if cancelRec.Code != http.StatusOK {
-		t.Fatalf("cancel: %d", cancelRec.Code)
+		t.Fatalf("cancel %s: %d %s", out.ID, cancelRec.Code, cancelRec.Body.String())
 	}
 	ops, _ := s.Sync.List(t.Context())
 	found := false
