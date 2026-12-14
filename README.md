@@ -10,7 +10,7 @@
   <img src="https://img.shields.io/badge/backend-Go%201.27-3fd0c9?style=flat-square&labelColor=10303f" alt="Backend Go" />
   <img src="https://img.shields.io/badge/frontend-React%2019%20%2B%20TS%20%2B%20Vite-f4b860?style=flat-square&labelColor=10303f" alt="Frontend" />
   <img src="https://img.shields.io/badge/armazenamento-SQLite%20%2B%20blobs%20SHA--256-ede4d3?style=flat-square&labelColor=10303f" alt="Armazenamento" />
-  <img src="https://img.shields.io/github/actions/workflow/status/allyxzs/airbridge/backend.yml?style=flat-square&label=CI&labelColor=10303f" alt="CI" />
+  <img src="https://img.shields.io/github/actions/workflow/status/allyxzs/airbridge/ci.yml?style=flat-square&label=CI&labelColor=10303f" alt="CI" />
   <img src="https://img.shields.io/badge/licen%C3%A7a-MIT-ede4d3?style=flat-square&labelColor=10303f" alt="MIT" />
 </div>
 
